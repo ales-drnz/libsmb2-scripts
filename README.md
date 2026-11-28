@@ -213,8 +213,8 @@ Every push to a `release/` branch, and every pull request, runs `.github/workflo
 From 0.2.0, `dart_smb2` gets libsmb2 through a build hook (`hook/build.dart`). When an app builds, the hook downloads the library for the target from the package's `libsmb2-rN` GitHub release and checks its SHA-256. To point the package at a release, run this in `dart_smb2`:
 
 ```bash
-tool/update_libsmb2.sh r14                         # a published release
-tool/update_libsmb2.sh r14 path/to/manifest.json   # before publishing it
+tool/update_libsmb2.sh r15                         # a published release
+tool/update_libsmb2.sh r15 path/to/manifest.json   # before publishing it
 ```
 
 It writes the release and the hashes from `manifest.json` into the hook.
@@ -262,7 +262,7 @@ Every patch is a Python script with a docstring that says why it exists. It find
 | `patch_reply_stall_timeout.py` | shared | times out a reply that stops arriving after its header, during the connect too, and closes the connection; a reply that keeps arriving is not cut |
 | `patch_query_directory_length.py` | shared | asks QUERY_DIRECTORY for as much as the server negotiated, instead of 64 KiB |
 | `patch_rename_replace.py` | shared | adds `smb2_rename2()`, whose `SMB2_RENAME_REPLACE_IF_EXISTS` replaces an existing file in one step, behind `dart_smb2`'s `rename(..., overwrite: true)` |
-| `patch_scripts_release.py` | shared | adds `smb2_scripts_release()`, which returns the release the library was built as (`LIBSMB2_RELEASE`, e.g. `"r14"`), so `dart_smb2` refuses a libsmb2 of another release or of upstream |
+| `patch_scripts_release.py` | shared | adds `smb2_scripts_release()`, which returns the release the library was built as (`LIBSMB2_RELEASE`, e.g. `"r15"`), so `dart_smb2` refuses a libsmb2 of another release or of upstream |
 | `patch_rmdir_disposition.py` | shared | makes `rmdir` fail on a directory that is not empty |
 | `patch_signing_gmac.py` | shared | signs with AES-GMAC on SMB 3.1.1 when the server offers it, instead of AES-CMAC |
 | `patch_timeout_partial_write.py` | shared | closes the connection when a request times out half written |
