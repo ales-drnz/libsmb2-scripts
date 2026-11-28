@@ -40,6 +40,7 @@ smb2_pread
 smb2_pwrite
 smb2_fsync
 smb2_fstat
+smb2_lseek
 smb2_ftruncate
 smb2_stat
 smb2_statvfs
