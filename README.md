@@ -255,6 +255,7 @@ Every patch is a Python script with a docstring that says why it exists. It find
 
 | Patch | Scope | What it does |
 | :--- | :--- | :--- |
+| `patch_cancel_message_id.py` | shared | gives the CANCEL of an asynchronous request that request's MessageId, which AES-GMAC signs with |
 | `patch_guest_tree_connect.py` | shared | leaves the TREE_CONNECT of a guest or null session unsigned on SMB 3.1.1, where the session has no key and a server that maps unknown users to guest refused the share |
 | `patch_nterror_reporting.py` | shared | records the NT status of a timeout |
 | `patch_open_share_delete.py` | shared | adds `smb2_open2()`, whose `SMB2_OPEN_SHARE_DELETE` lets one open share delete, for the temporary files `dart_smb2` writes and renames into place: a handle the server keeps for a connection that died no longer blocks their rename or removal |

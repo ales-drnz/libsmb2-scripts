@@ -2,21 +2,21 @@
 # All rights reserved.
 # Use of this source code is governed by BSD 3-Clause license that can be found in the LICENSE file.
 
-"""Ask QUERY_DIRECTORY for as much as one request may carry.
+"""Ask QUERY_DIRECTORY for as much as one reply may carry.
 
 opendir() lists a directory with QUERY_DIRECTORY requests of
-DEFAULT_OUTPUT_BUFFER_LENGTH, 64 KiB, whatever the server negotiated: a
-listing of 10 000 entries took 25 round trips, where the server would
-have answered in 4 with the MaxTransactSize it offers (8 MiB on Samba and
-Windows). On a link with latency that is most of the time of a listing.
+DEFAULT_OUTPUT_BUFFER_LENGTH, 0xffff bytes, whatever the server
+negotiated, so a large directory took one round trip per 64 KiB of
+entries. On a link with latency that is most of the time of a listing.
 
 The output buffer length is now the negotiated MaxTransactSize when the
-server takes multi-credit requests (LARGE_MTU), clamped to 8 MiB as the
-read and write sizes are, and to the credits held when the request is
-built: a request whose charge exceeds the credits waits in the outqueue
-for them, and with nothing else in flight they never come. Without
-multi-credit, and on the ESP32 and PS2 builds, it stays as it was. The
-credit charge already follows the length (smb2-cmd-query-directory.c).
+server takes multi-credit requests (LARGE_MTU), no more than MaxReadSize,
+which libsmb2 caps at 8 MiB and which bounds every reply it accepts
+(smb2_recv_pdu_cap()), and no more than the credits held when the request
+is built, with 64 KiB as the floor: a request whose charge exceeds the
+credits waits for them. Without multi-credit, without a negotiated read
+size, and on the ESP32 and PS2 builds, it stays as it was. The credit
+charge already follows the length (smb2-cmd-query-directory.c).
 
 The script is BSD-3-Clause; the code it adds to libsmb2 is distributed
 under libsmb2's LGPL-2.1-or-later.
@@ -38,8 +38,8 @@ p.replace(
     "#define DEFAULT_OUTPUT_BUFFER_LENGTH 0xffff\n"
     "#endif\n"
     "\n"
-    "/* dart_smb2: the output buffer of a QUERY_DIRECTORY, as large as the\n"
-    " * server takes in one multi-credit request and the credits held allow\n"
+    "/* dart_smb2: the output buffer of a QUERY_DIRECTORY, as large as a\n"
+    " * reply we accept and the credits held allow\n"
     " * (see patch_query_directory_length.py). */\n"
     "static uint32_t\n"
     "smb2_query_directory_length(struct smb2_context *smb2)\n"
@@ -47,13 +47,11 @@ p.replace(
     "        uint32_t len = DEFAULT_OUTPUT_BUFFER_LENGTH;\n"
     "\n"
     "#if !defined(ESP_PLATFORM) && !defined(__PS2__)\n"
-    "        if (smb2->supports_multi_credit && smb2->max_transact_size > len) {\n"
-    "                len = smb2->max_transact_size;\n"
-    "                if (len > 8 * 1024 * 1024) {\n"
-    "                        len = 8 * 1024 * 1024;\n"
-    "                }\n"
-    "                if (smb2->credits > 0 &&\n"
-    "                    len > (uint32_t)smb2->credits * 65536) {\n"
+    "        if (smb2->supports_multi_credit &&\n"
+    "            smb2->max_transact_size > len && smb2->max_read_size > len) {\n"
+    "                len = smb2->max_transact_size < smb2->max_read_size ?\n"
+    "                        smb2->max_transact_size : smb2->max_read_size;\n"
+    "                if (len > (uint32_t)smb2->credits * 65536) {\n"
     "                        len = (uint32_t)smb2->credits * 65536;\n"
     "                }\n"
     "                if (len < DEFAULT_OUTPUT_BUFFER_LENGTH) {\n"

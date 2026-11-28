@@ -5,6 +5,7 @@
 - `patch_query_directory_length.py`: a listing asks for as much as the server negotiated instead of 64 KiB, so a large directory takes far fewer round trips.
 - `patch_timeout_partial_write.py`: a request that times out half written closes the connection, instead of corrupting the next one.
 - `patch_signing_gmac.py`: on SMB 3.1.1, signing uses AES-GMAC when the server offers it, several times faster than AES-CMAC.
+- `patch_cancel_message_id.py`: the CANCEL of an asynchronous request keeps that request's MessageId, so Samba accepts it when signed with AES-GMAC.
 
 ## [0.5.0] - 21-11-2026
 

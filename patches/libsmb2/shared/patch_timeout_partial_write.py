@@ -14,6 +14,8 @@ one, and the server read garbage as the rest of it.
 A timed-out request written in part now closes the connection before its
 callbacks run, as patch_reply_stall_timeout.py does for a reply that
 stops arriving: the stream cannot go on from the middle of a request.
+The other requests still queued end with their own timeouts, as after
+any closed connection.
 
 The script is BSD-3-Clause; the code it adds to libsmb2 is distributed
 under libsmb2's LGPL-2.1-or-later.
@@ -36,9 +38,9 @@ p.replace(
     "                        struct smb2_pdu *p;\n"
     "\n"
     "                        SMB2_LIST_REMOVE(&smb2->outqueue, pdu);\n"
-    "                        /* dart_smb2: the next request would start in the\n"
-    "                         * middle of this one: close the connection with it\n"
-    "                         * (see patch_timeout_partial_write.py). */\n"
+    "                        /* dart_smb2: written in part, the stream cannot\n"
+    "                         * resume: close it (see\n"
+    "                         * patch_timeout_partial_write.py). */\n"
     "                        if (pdu->out.num_done) {\n"
     "                                smb2_close_context(smb2);\n"
     "                        }\n",
