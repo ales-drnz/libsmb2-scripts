@@ -1,6 +1,9 @@
-## [0.6.0] - unreleased
+## [0.6.0] - 29-11-2026
 
 ### All platforms
+**Changed**
+- The libraries are `libsmb2-r15`, on the same upstream commit as r14.
+
 **Added**
 - `patch_query_directory_length.py`: a listing asks for as much as the server negotiated instead of 64 KiB, so a large directory takes far fewer round trips.
 - `patch_timeout_partial_write.py`: a request that times out half written closes the connection, instead of corrupting the next one.
