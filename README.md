@@ -259,9 +259,11 @@ Every patch is a Python script with a docstring that says why it exists. It find
 | `patch_nterror_reporting.py` | shared | records the NT status of a timeout |
 | `patch_open_share_delete.py` | shared | adds `smb2_open2()`, whose `SMB2_OPEN_SHARE_DELETE` lets one open share delete, for the temporary files `dart_smb2` writes and renames into place: a handle the server keeps for a connection that died no longer blocks their rename or removal |
 | `patch_reply_stall_timeout.py` | shared | times out a reply that stops arriving after its header, during the connect too, and closes the connection; a reply that keeps arriving is not cut |
+| `patch_query_directory_length.py` | shared | asks QUERY_DIRECTORY for the MaxTransactSize the server negotiated, within the credits held, instead of 64 KiB: a listing of 10 000 entries takes 4 round trips instead of 25 |
 | `patch_rename_replace.py` | shared | adds `smb2_rename2()`, whose `SMB2_RENAME_REPLACE_IF_EXISTS` replaces an existing file in one step, behind `dart_smb2`'s `rename(..., overwrite: true)` |
 | `patch_scripts_release.py` | shared | adds `smb2_scripts_release()`, which returns the release the library was built as (`LIBSMB2_RELEASE`, e.g. `"r14"`), so `dart_smb2` refuses a libsmb2 of another release or of upstream |
 | `patch_rmdir_disposition.py` | shared | makes `rmdir` fail on a directory that is not empty |
+| `patch_timeout_partial_write.py` | shared | closes the connection when a request times out written in part, where the next request would have started in its middle |
 | `patch_truncate_non_directory.py` | shared | makes `truncate` fail on a directory |
 | `patch_unlink_non_directory.py` | shared | makes `unlink` fail on a directory, and so on a link to one (see below) |
 | `patch_unlink_mkdir_status.py` | shared | makes `unlink` and `mkdir` record the NT status of a CLOSE that fails after their CREATE succeeded |
