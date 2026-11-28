@@ -4,6 +4,7 @@
 **Added**
 - `patch_query_directory_length.py`: a listing asks QUERY_DIRECTORY for the MaxTransactSize the server negotiated, at most 8 MiB and within the credits held, instead of 64 KiB. A directory of 10 000 entries takes 4 round trips instead of 25; on a 20 ms link it lists in 340 ms instead of 675.
 - `patch_timeout_partial_write.py`: a request that times out after being written in part closes the connection, where the next request went out from the middle of it.
+- `patch_signing_gmac.py`: on SMB 3.1.1 the libraries offer AES-GMAC signing, then AES-CMAC, and sign with the one the server picks. With Samba 4.15 or later, and Windows 11 or Server 2022, a signed read in loopback goes from 422 to 1 145 MiB/s, and on a gigabit link from 89 to 102 MiB/s, almost the 106 of an unsigned one. A server that sends a malformed signing context fails the connect.
 
 ## [0.5.0] - 21-11-2026
 
