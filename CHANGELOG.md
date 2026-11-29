@@ -12,6 +12,8 @@
 - `patch_seal_gcm_no_copy.py`: a request sealed with AES-GCM (SMB 3.1.1) is encrypted straight from its buffers, without being zeroed and copied first, and every sealed copy is freed as soon as it is sent.
 - `verify/samba`: the compounds checked against a Samba container on SMB 2.1, 3.0.2 and 3.1.1, plain, signed and sealed, with ASan and UBSan.
 - `verify/hostile`: 39 cases for the new compounds, and `harness.c` runs `smb2_read_file()`, `smb2_write_file()` and a cancelled opendir.
+- `verify/hostile/check_sweep.py`: every hostile-server case against the outcome `verify/hostile/expected.tsv` records for it, in a new `sweep` job of the Build workflow, with `run_cases.py --jobs` to run cases at once.
+- `.github/workflows/nightly.yml`: `verify/samba/run_samba.sh` and a 200-iteration mutation campaign against Samba, every night, failing on any finding `verify/hostile/check_campaign.py` does not know of.
 
 ## [0.5.1] - 29-11-2026
 
