@@ -1,0 +1,45 @@
+name: Nightly
+
+# What is too slow, or needs too much, for every push: the compounds against
+# a real Samba (verify/samba/run_samba.sh, its image pulled here), then a
+# mutation campaign through verify/hostile/mutating_proxy.py against that
+# same Samba, with a fixed seed so a finding replays with
+#   fuzz_campaign.py ... --seed nightly --start <iteration> --iters 1
+# The campaign fails the run on any iteration that ends in a sanitizer
+# report, a crash or a client still running at the wall clock, except the
+# upstream leaks verify/hostile/expected.tsv already knows of
+# (check_campaign.py); the logs of those iterations are uploaded. Locally,
+# with the image already pulled, both steps take about a minute.
+on:
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  samba:
+    name: Samba and mutation campaign
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: docker pull ghcr.io/servercontainers/samba:latest
+      - name: Compounds against Samba
+        run: KEEP=1 verify/samba/run_samba.sh "$RUNNER_TEMP/samba"
+      - name: Mutation campaign
+        run: |
+          verify/hostile/build_asan.sh "$RUNNER_TEMP/hostile"
+          python3 verify/hostile/fuzz_campaign.py "$RUNNER_TEMP/hostile/asan/harness" \
+            fuzz "$RUNNER_TEMP/fuzz" --iters 200 --seed nightly \
+            --upstream 127.0.0.1:3445 --share public
+          python3 verify/hostile/check_campaign.py "$RUNNER_TEMP/fuzz"
+      - if: failure()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: nightly
+          path: ${{ runner.temp }}/fuzz/
+          if-no-files-found: ignore
+      - if: always()
+        run: docker rm -f libsmb2-verify-samba || true
