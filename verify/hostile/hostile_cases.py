@@ -1280,3 +1280,145 @@ for cmd, ops, nth in ((NEGOTIATE, 'e', 1), (SESSION_SETUP, 'e', 1), (SESSION_SET
       desc='EOF 3 bytes into the body of the %s reply' % n)
     C('slow_bytes_' + n, ops, cmd, nth=nth, group='silence', frame=slow,
       desc='the %s reply arrives in ~40 small segments (legal)' % n)
+
+
+# ── file compounds (read_file = CREATE + READ + CLOSE, write_file = CREATE +
+#    WRITE + CLOSE; patch_file_compound.py) ─────────────────────────────────
+ST_CANCELLED = 0xC0000120
+ST_INTERNAL_ERROR = 0xC00000E5
+F = 'file-compound'
+
+
+def split_at(frac, gap=0.05):
+    def f(p, c, parts, i):
+        data = nb(p)
+        k = max(1, int(len(data) * frac))
+        return [data[:k], gap, data[k:]], None
+    return f
+
+
+def pend_in_chain(p, c, parts, i):
+    """The element i of a compound reply turned into an interim
+    STATUS_PENDING reply, chained to the elements after it."""
+    e = bytearray(pad8(pend(c, Req(parts[i]))))
+    if i + 1 < len(parts):
+        struct.pack_into('<I', e, 20, len(e))
+    return [nb(b''.join(parts[:i]) + bytes(e) + b''.join(parts[i + 1:]))], None
+
+
+C('rf_create_fails', 'R', CREATE, lambda r, q, c: r.error(ST_ACCESS_DENIED), group=F,
+  desc='read_file: the CREATE fails, the READ and CLOSE report success')
+C('rf_create_symlink', 'L', CREATE, symerr(), group=F,
+  desc='read_file of a link: the CREATE says STOPPED_ON_SYMLINK')
+C('rf_read_fails', 'R', READ, lambda r, q, c: r.error(ST_ACCESS_DENIED), group=F,
+  desc='read_file: the CREATE succeeds, the READ fails')
+C('rf_read_eof_error', 'R', READ, lambda r, q, c: r.error(ST_EOF), group=F,
+  desc='read_file: the READ says END_OF_FILE (0 bytes)')
+C('rf_close_fails', 'R', CLOSE, lambda r, q, c: r.error(ST_ACCESS_DENIED), group=F,
+  desc='read_file: only the CLOSE fails')
+C('rf_read_dataoffset_58', 'R', READ, read_rep(off=0x58), nth=2, group=F,
+  desc='read_file: DataOffset 0x58 in the READ in the middle of the compound')
+C('rf_read_datalen_gt_asked', 'R', READ, read_rep(data=lambda a: b'\xee' * (a + 100)), nth=2,
+  group=F, desc='read_file of 4096: DataLength 4196 in the middle of the compound')
+C('rf_read_datalen_past_element', 'R', READ,
+  read_rep(datalen=lambda a: a, data=lambda a: b'\xee' * 10), nth=2, group=F,
+  desc='read_file: DataLength past the end of the READ element, the CLOSE after it')
+C('rf_read_nopad', 'R', READ, lambda r, q, c: (read_rep()(r, q, c), setattr(r, 'nopad', True)),
+  nth=1, group=F, desc='read_file of 1: no padding between the READ and the CLOSE')
+C('rf_separate_frames', 'R', CREATE, group=F,
+  frame=lambda p, c, parts, i: ([alone(x) for x in parts], None),
+  desc='read_file compound answered as three separate frames (legal)')
+C('rf_reversed', 'R', CREATE, group=F,
+  frame=lambda p, c, parts, i: ([alone(x) for x in reversed(parts)], None),
+  desc='read_file compound answered in reverse order, separate frames')
+C('rf_split_mid_read', 'R', CREATE, nth=4, group=F, frame=split_at(0.5),
+  desc='read_file of 300000: the reply cut in two TCP writes in the middle of the data')
+C('rf_only_create', 'R', CREATE, group=F, wall=30,
+  frame=lambda p, c, parts, i: ([alone(parts[0])], 'stall'),
+  desc='read_file: the CREATE reply comes, then silence (timeout mid-compound)')
+C('rf_close_mid_compound', 'R', CREATE, group=F,
+  frame=lambda p, c, parts, i: ([nb(p)[:4 + len(parts[0]) + 40]], 'close'),
+  desc='read_file: EOF in the READ element of the reply')
+C('rf_pending_read', 'R', READ, group=F,
+  frame=pend_in_chain,
+  desc='read_file: the READ is answered STATUS_PENDING inside the compound and never again')
+C('rf_low_credits', 'RWd', QUERY_DIRECTORY, group=F, every_hdr=dict(credits=1),
+  desc='every reply grants 1 credit: read_file and write_file refuse (-E2BIG)')
+C('wf_create_fails', 'W', CREATE, lambda r, q, c: r.error(ST_ACCESS_DENIED), group=F,
+  desc='write_file: the CREATE fails, the WRITE and CLOSE report success')
+C('wf_write_fails', 'W', WRITE, lambda r, q, c: r.error(ST_ACCESS_DENIED), group=F,
+  desc='write_file: the WRITE fails')
+C('wf_write_count_gt_sent', 'W', WRITE, lambda r, q, c: r.p32(4, q.g32(4) + 1), group=F,
+  desc='write_file: the WRITE reply counts one byte more than was sent')
+C('wf_close_fails', 'W', CLOSE, lambda r, q, c: r.error(ST_ACCESS_DENIED), group=F,
+  desc='write_file: only the CLOSE fails')
+C('wf_only_create', 'W', CREATE, group=F, wall=30,
+  frame=lambda p, c, parts, i: ([alone(parts[0])], 'stall'),
+  desc='write_file: the CREATE reply comes, then silence (timeout mid-compound)')
+C('none_file_compound_311', 'RWL', group='baseline', ver=0x0311,
+  desc='well-behaved server, read_file and write_file on SMB 3.1.1 (control)')
+C('rf_202_e2big', 'RWL', CREATE, group=F, ver=0x0202,
+  desc='SMB 2.0.2: a read_file above 64 KiB is refused (-E2BIG), the rest goes')
+
+
+# ── the opendir compound (CREATE + QUERY_DIRECTORY x 2; patch_opendir_compound.py)
+O = 'opendir-compound'
+
+
+def h_qdir_script(*steps):
+    """Answers the QUERY_DIRECTORY calls in turn: a status, or 'dir'/'dir2'
+    for a page of entries; NO_MORE_FILES after the last step."""
+    def h(conn, q):
+        conn.served += 1
+        k = conn.served - 1
+        st = steps[k] if k < len(steps) else ST_NO_MORE_FILES
+        r = Rep(q)
+        if st == 'dir':
+            r.body = bytearray(qdir_body(default_dir()))
+        elif st == 'dir2':
+            r.body = bytearray(qdir_body(dir_buffer([dir_entry('page2-%d.txt' % n)
+                                                     for n in range(3)])))
+        else:
+            r.error(st)
+        return r
+    return h
+
+
+C('od_create_fails', 'd', CREATE, lambda r, q, c: r.error(ST_ACCESS_DENIED), group=O,
+  desc='opendir compound: the CREATE fails, the queries report entries')
+C('od_q1_cancelled', 'd', QUERY_DIRECTORY, group=O, handlers={QUERY_DIRECTORY: h_qdir_script(ST_CANCELLED, 'dir')},
+  desc='opendir compound: the first query is CANCELLED, the second has the entries')
+C('od_q1_internal_error', 'd', QUERY_DIRECTORY, group=O,
+  handlers={QUERY_DIRECTORY: h_qdir_script(ST_INTERNAL_ERROR, ST_INTERNAL_ERROR, 'dir')},
+  desc='opendir compound: both queries INTERNAL_ERROR, the next query has the entries')
+C('od_q1_fails', 'd', QUERY_DIRECTORY, group=O,
+  handlers={QUERY_DIRECTORY: h_qdir_script(ST_ACCESS_DENIED, ST_ACCESS_DENIED)},
+  desc='opendir compound: both queries fail')
+C('od_q2_fails', 'd', QUERY_DIRECTORY, group=O, handlers={QUERY_DIRECTORY: h_qdir_script('dir', ST_ACCESS_DENIED)},
+  desc='opendir compound: the first query has entries, the second fails')
+C('od_two_pages', 'd', QUERY_DIRECTORY, group=O, handlers={QUERY_DIRECTORY: h_qdir_script('dir', 'dir2', 'dir')},
+  desc='opendir compound: entries in both queries and in the next one')
+C('od_q1_no_more_files', 'd', QUERY_DIRECTORY, group=O,
+  handlers={QUERY_DIRECTORY: h_qdir_script(ST_NO_MORE_FILES, 'dir')},
+  desc='opendir compound: NO_MORE_FILES at once, then entries (ignored)')
+C('od_q2_bad_offset', 'd', QUERY_DIRECTORY, qd(offset=40), nth=2, group=O,
+  desc='opendir compound: OutputBufferOffset 40 in the second query')
+C('od_separate_frames', 'd', CREATE, group=O,
+  frame=lambda p, c, parts, i: ([alone(x) for x in parts], None),
+  desc='opendir compound answered as three separate frames (legal)')
+C('od_reversed', 'd', CREATE, group=O,
+  frame=lambda p, c, parts, i: ([alone(x) for x in reversed(parts)], None),
+  desc='opendir compound answered in reverse order, separate frames')
+C('od_split_mid_q1', 'd', CREATE, group=O, frame=split_at(0.6),
+  desc='opendir compound: the reply cut in two TCP writes inside the first query')
+C('od_only_create', 'd', CREATE, group=O,
+  frame=lambda p, c, parts, i: ([alone(parts[0])], 'stall'),
+  desc='opendir compound: the CREATE reply comes, then silence (timeout mid-compound)')
+C('od_pending_q1', 'd', QUERY_DIRECTORY, group=O,
+  frame=pend_in_chain,
+  desc='opendir compound: the first query is answered STATUS_PENDING and never again')
+C('od_low_credits', 'd', QUERY_DIRECTORY, group=O, every_hdr=dict(credits=1),
+  desc='every reply grants 1 credit: opendir goes without the compound')
+C('od_cancel_sent', 'D', CREATE, group=O, desc='opendir_async_pdu freed once its compound is sent')
+C('od_cancel_sent_create_fails', 'D', CREATE, lambda r, q, c: r.error(ST_ACCESS_DENIED),
+  group=O, desc='opendir_async_pdu freed once sent, and its CREATE fails')

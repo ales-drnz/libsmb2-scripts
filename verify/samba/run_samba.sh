@@ -1,0 +1,120 @@
+#!/usr/bin/env bash
+# Copyright © 2026 & onwards, Alessandro Di Ronza <ales.drnz@gmail.com>.
+# All rights reserved.
+# Use of this source code is governed by BSD 3-Clause license that can be found in the LICENSE file.
+#
+# The compounds of the patched libsmb2 against a real Samba, on SMB 2.1,
+# 3.0.2 and 3.1.1, plain, signed and sealed (2.1 has no sealing):
+# compound_test.c built with ASan and UBSan against the pinned, patched tree
+# (as build_asan.sh does) and the system libcrypto, a Samba container
+# (ghcr.io/servercontainers/samba, already pulled) serving a directory of
+# <out_dir>, and every listing compared with that directory on the host.
+#
+#   verify/samba/run_samba.sh <out_dir>      (outside the repository)
+#
+# PORT (3445), NAME (libsmb2-verify-samba), IMAGE, CC (clang); KEEP=1
+# leaves the container running.
+set -euo pipefail
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT="$(cd "$HERE/../.." && pwd)"
+OUT="${1:?usage: run_samba.sh <out_dir>}"
+mkdir -p "$OUT"; OUT="$(cd "$OUT" && pwd)"
+source "$ROOT/scripts/shared/_helpers.sh"
+source "$ROOT/scripts/shared/_versions.sh"
+CC="${CC:-clang}"
+PORT="${PORT:-3445}"
+NAME="${NAME:-libsmb2-verify-samba}"
+IMAGE="${IMAGE:-ghcr.io/servercontainers/samba:latest}"
+unset LD_PRELOAD
+
+# ── the library and the test, with sanitizers ───────────────────────────────
+rm -rf "$OUT/tree"
+prepare_libsmb2_sources "$OUT/tree" >/dev/null
+SRC="$OUT/tree/libsmb2-src"
+FLAGS=(-DHAVE_CONFIG_H=1 -fPIC -w "-I$SRC/include" "-I$SRC/include/smb2" "-I$SRC/lib"
+       -fsanitize=address,undefined -fno-sanitize-recover=undefined -g -O1)
+mkdir -p "$OUT/obj"
+for f in "$SRC"/lib/*.c; do
+  b="$(basename "${f%.c}")"; [ "$b" = krb5-wrapper ] && continue
+  "$CC" -c "$f" "${FLAGS[@]}" -o "$OUT/obj/$b.o" &
+done
+wait
+rm -f "$OUT/libsmb2.a"; ar rcs "$OUT/libsmb2.a" "$OUT"/obj/*.o
+"$CC" "${FLAGS[@]}" "$HERE/compound_test.c" "$OUT/libsmb2.a" -lcrypto -o "$OUT/compound_test"
+
+# ── the share: listings of 0, 2, 5000 and 50000 entries, files to read ──────
+SHARE="$OUT/share"
+rm -rf "$SHARE"; mkdir -p "$SHARE"
+python3 - "$SHARE" <<'EOF'
+import os, sys
+root = sys.argv[1]
+for n in (0, 2, 5000, 50000):
+    d = os.path.join(root, 'ls%d' % n)
+    os.mkdir(d)
+    for i in range(n):
+        # names of 1 to 60 characters, some of them not ASCII
+        name = ('e%d-' % i) + 'x' * (i % 53) + ('é' if i % 7 == 0 else '')
+        with open(os.path.join(d, name), 'wb') as f:
+            f.write(b'z' * (i % 3))
+    if n == 5000:
+        os.mkdir(os.path.join(d, 'sub'))
+rf = os.path.join(root, 'rf')
+os.mkdir(rf)
+for k, size in enumerate((0, 1, 4095, 4096, 65535, 65536, 65537, 1048576, 3000000)):
+    with open(os.path.join(rf, 's%d' % k), 'wb') as f:
+        f.write(bytes(((i * 31 + k) >> 2) & 0xff for i in range(size)))
+os.symlink('s1', os.path.join(rf, 'lnk'))
+os.mkdir(os.path.join(root, 'wf'))
+EOF
+
+# ── Samba ───────────────────────────────────────────────────────────────────
+docker rm -f "$NAME" >/dev/null 2>&1 || true
+docker run -d --pull never --name "$NAME" -p "127.0.0.1:$PORT:445" \
+  -v "$SHARE:/shares/public" \
+  -e ACCOUNT_testuser=testpass -e "UID_testuser=$(id -u)" -e GROUPS_testuser=users \
+  -e "SAMBA_VOLUME_CONFIG_public=[public]
+    path = /shares/public
+    valid users = testuser
+    writable = yes
+    read only = no
+    force user = testuser
+    vfs objects =" \
+  "$IMAGE" >/dev/null
+[ "${KEEP:-0}" = 1 ] || trap 'docker rm -f "$NAME" >/dev/null 2>&1 || true' EXIT
+T="$OUT/compound_test"
+for i in $(seq 60); do
+  "$T" "127.0.0.1:$PORT" public 0 0 0 list ls2 "$OUT/probe.tsv" >/dev/null 2>&1 && break
+  sleep 1
+done
+
+# ── the matrix ──────────────────────────────────────────────────────────────
+fail=0
+for ver in 0x0210 0x0302 0x0311; do
+  for mode in plain signed sealed; do
+    sign=0; seal=0
+    [ "$mode" = signed ] && sign=1
+    [ "$mode" = sealed ] && seal=1
+    [ "$ver" = 0x0210 ] && [ "$mode" = sealed ] && continue
+    run=(env ASAN_OPTIONS=detect_leaks=1 "$T" "127.0.0.1:$PORT" public "$ver" "$sign" "$seal")
+    tag="$ver $mode"
+    before="$fail"; fail=0
+    for n in 0 2 5000 50000; do
+      "${run[@]}" list "ls$n" "$OUT/got.tsv" >/dev/null || { echo "FAIL $tag list ls$n"; fail=1; }
+      python3 - "$SHARE/ls$n" "$OUT/got.tsv" <<'EOF' || { echo "FAIL $tag ls$n differs"; fail=1; }
+import os, sys
+want = sorted('%s\t%d' % (e.name, 0 if e.is_dir() else e.stat().st_size)
+              for e in os.scandir(sys.argv[1]))
+got = sorted(open(sys.argv[2], encoding='utf-8').read().splitlines())
+sys.exit(0 if want == got else 1)
+EOF
+    done
+    for c in "rf rf" "wf wf" "err rf"; do
+      # shellcheck disable=SC2086
+      "${run[@]}" $c > "$OUT/out.txt" 2>&1 || { echo "FAIL $tag $c"; cat "$OUT/out.txt"; fail=1; }
+    done
+    [ "$fail" = 0 ] && echo "ok   $tag"
+    [ "$before" = 0 ] || fail=1
+  done
+done
+[ "$fail" = 0 ] && echo "OK: the compounds match the handle API and the share on every dialect"
+exit "$fail"

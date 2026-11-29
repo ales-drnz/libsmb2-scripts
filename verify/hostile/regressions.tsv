@@ -3,3 +3,5 @@ upstream 1882fd7 (oplock break ack)	^unsolicited_oplock_break_
 patch_wait_abort.py	^flush_structsize_|^flush_(success|warning)_status_error_body$|^compound_reversed$
 patch_reply_stall_timeout.py	_body_cut_to_\d+$|_header_only(_negotiate|_echo)?$|_status_error_body$|_error_status_success_body$|^nb_len_(00ffffff_stall|01000000|plus100_stall)_|^error_status_80000000$|_stall$|^neg_secbuf_promised_never_sent$
 upstream a0ceca2 (session setup legs)	^ss_more_processing_forever$
+patch_file_compound.py	^rf_|^wf_
+patch_opendir_compound.py	^od_

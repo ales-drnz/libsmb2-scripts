@@ -16,6 +16,9 @@
  *   t ftruncate  y fsync  c close   k readlink   v statvfs
  *   e echo   m mkdir/rmdir   u unlink   n rename2   i utimes
  *   E share enum (own context on IPC$, before the rest)
+ *   R read_file (1, 4096, 65536, 300000; across and past the end)
+ *   W write_file (1, 4096, 70000)   L read_file on the link
+ *   D opendir_async_pdu, its pdu freed once sent, then echo
  * Exit code 0 whenever the library returned (errors are printed);
  * sanitizer reports abort the process.
  */
@@ -134,6 +137,13 @@ static int fixture(int create)
         smb2_disconnect_share(smb2);
         smb2_destroy_context(smb2);
         return 0;
+}
+
+static void opendir_never_cb(struct smb2_context *smb2, int status,
+                             void *command_data, void *private_data)
+{
+        (void)smb2; (void)command_data; (void)private_data;
+        printf("  opendir_pdu callback ran after the cancel: status=%d\n", status);
 }
 
 int main(int argc, char **argv)
@@ -275,6 +285,57 @@ int main(int argc, char **argv)
                 case 'i':
                         rc = smb2_utimes(smb2, path, 1700000000000000ULL, 1700000000000000ULL); R("utimes", rc);
                         break;
+                case 'R': {
+                        uint32_t sizes[] = {1, 4096, 65536, 300000, 100, 100};
+                        uint64_t offs[] = {0, 0, 0, 0, 299990, 400000};
+                        int i;
+                        for (i = 0; i < 6; i++) {
+                                /* exact-size heap buffer: ASan sees any byte past it */
+                                uint8_t *buf = malloc(sizes[i]);
+                                uint64_t size = 0;
+                                rc = smb2_read_file(smb2, path, offs[i], buf, sizes[i], &size);
+                                printf("  read_file(%u@%" PRIu64 ") rc=%d size=%" PRIu64 " %s%s\n",
+                                       sizes[i], offs[i], rc, size,
+                                       rc < 0 ? smb2_get_error(smb2) : "",
+                                       rc > 0 && (uint32_t)rc > sizes[i] ? " OVERRUN-REPORTED" : "");
+                                if (rc > 0 && (uint32_t)rc <= sizes[i]) {
+                                        volatile uint8_t x = 0; int j;
+                                        for (j = 0; j < rc; j++) x ^= buf[j];
+                                        (void)x;
+                                }
+                                free(buf);
+                        }
+                        break; }
+                case 'W': {
+                        uint32_t sizes[] = {1, 4096, 70000};
+                        uint64_t size = 0;
+                        int i;
+                        for (i = 0; i < 3; i++) {
+                                uint8_t *buf = malloc(sizes[i]);
+                                memset(buf, 'A' + i, sizes[i]);
+                                rc = smb2_write_file(smb2, path, 0, 0, buf, sizes[i], &size);
+                                printf("  write_file(%u) rc=%d size=%" PRIu64 " %s%s\n", sizes[i], rc,
+                                       size, rc < 0 ? smb2_get_error(smb2) : "",
+                                       rc > 0 && (uint32_t)rc > sizes[i] ? " OVERRUN-REPORTED" : "");
+                                free(buf);
+                        }
+                        break; }
+                case 'L': {
+                        uint8_t buf[64];
+                        snprintf(path2, sizeof path2, "%s/link", dir);
+                        rc = smb2_read_file(smb2, path2, 0, buf, sizeof buf, NULL);
+                        R("read_link", rc);
+                        break; }
+                case 'D': {
+                        /* freeing the pdu once the compound is sent cancels
+                         * the opendir; the replies still come */
+                        struct smb2_pdu *pdu = smb2_opendir_async_pdu(smb2, dir,
+                                                                      opendir_never_cb, NULL, NULL);
+                        if (!pdu) { printf("  opendir_pdu rc=-1 %s\n", smb2_get_error(smb2)); break; }
+                        smb2_free_pdu(smb2, pdu);
+                        rc = smb2_echo(smb2); R("echo_after", rc);
+                        rc = smb2_echo(smb2); R("echo_after2", rc);
+                        break; }
                 case 'u':
                         snprintf(path2, sizeof path2, "%s/gone.bin", dir);
                         rc = smb2_unlink(smb2, path2); R("unlink", rc);
