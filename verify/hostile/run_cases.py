@@ -5,9 +5,10 @@
 """Runs every case of hostile_server.py against a harness binary, one after
 the other, and classifies what the client did.
 
-    run_cases.py <harness> <out_dir> [--only REGEX] [--timeout 2]
+    run_cases.py <harness> <out_dir> [--only REGEX] [--timeout 2] [--jobs 1]
 
-Writes <out_dir>/results.json, <out_dir>/results.tsv and one log per case
+--jobs runs that many cases at once (each has its own server on its own
+port); results.tsv keeps the order of hostile_cases.py either way. Writes <out_dir>/results.json, <out_dir>/results.tsv and one log per case
 in <out_dir>/logs/. Outcomes:
   clean-error   the library returned an error at once
   timeout       the library returned an error only after its timeout
@@ -19,6 +20,7 @@ in <out_dir>/logs/. Outcomes:
   CRASH         killed by a signal with no sanitizer report
 """
 import argparse
+import concurrent.futures
 import json
 import os
 import re
@@ -94,6 +96,7 @@ def main():
     ap.add_argument('out')
     ap.add_argument('--only')
     ap.add_argument('--timeout', type=int, default=2)
+    ap.add_argument('--jobs', type=int, default=1)
     a = ap.parse_args()
     cases = json.loads(subprocess.check_output(
         [sys.executable, os.path.join(HERE, 'hostile_server.py'), '--list', '--json']))
@@ -101,12 +104,14 @@ def main():
         cases = [c for c in cases if re.search(a.only, c['name'])]
     logdir = os.path.join(a.out, 'logs')
     os.makedirs(logdir, exist_ok=True)
-    results = []
-    for i, c in enumerate(cases):
-        r = run_case(a.harness, c, a.timeout, logdir)
-        results.append(r)
-        print('%4d/%d %-12s %5.1fs %-46s %s' % (i + 1, len(cases), r['outcome'], r['seconds'],
-                                                 r['name'], r['detail'][:110]), flush=True)
+    results = [None] * len(cases)
+    with concurrent.futures.ThreadPoolExecutor(max(1, a.jobs)) as pool:
+        futures = {pool.submit(run_case, a.harness, c, a.timeout, logdir): i
+                   for i, c in enumerate(cases)}
+        for n, fut in enumerate(concurrent.futures.as_completed(futures)):
+            r = results[futures[fut]] = fut.result()
+            print('%4d/%d %-12s %5.1fs %-46s %s' % (n + 1, len(cases), r['outcome'], r['seconds'],
+                                                     r['name'], r['detail'][:110]), flush=True)
     with open(os.path.join(a.out, 'results.json'), 'w') as f:
         json.dump(results, f, indent=1)
     with open(os.path.join(a.out, 'results.tsv'), 'w') as f:
