@@ -77,3 +77,15 @@ free_smb2_file_notify_change_information
 # Share enumeration
 smb2_share_enum_sync
 smb2_free_data
+
+# The pipelined workers: async calls served by dart_smb2's own event loop,
+# and the close that a context holding Dart callbacks is finalized with
+smb2_pread_async
+smb2_stat_async
+smb2_statvfs_async
+smb2_echo_async
+smb2_close_context
+
+# Server-side copy
+smb2_request_resume_key
+smb2_copychunk
