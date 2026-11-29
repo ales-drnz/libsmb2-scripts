@@ -260,6 +260,7 @@ Every patch is a Python script with a docstring that says why it exists. It find
 | `patch_guest_tree_connect.py` | shared | leaves the TREE_CONNECT of a guest or null session unsigned on SMB 3.1.1, where the session has no key and a server that maps unknown users to guest refused the share |
 | `patch_nterror_reporting.py` | shared | records the NT status of a timeout |
 | `patch_open_share_delete.py` | shared | adds `smb2_open2()`, whose `SMB2_OPEN_SHARE_DELETE` lets one open share delete, for the temporary files `dart_smb2` writes and renames into place: a handle the server keeps for a connection that died no longer blocks their rename or removal |
+| `patch_opendir_compound.py` | shared | sends the CREATE of `opendir` with two QUERY_DIRECTORY in one compound, so a small directory lists in two round trips instead of four |
 | `patch_reply_stall_timeout.py` | shared | times out a reply that stops arriving after its header, during the connect too, and closes the connection; a reply that keeps arriving is not cut |
 | `patch_query_directory_length.py` | shared | asks QUERY_DIRECTORY for as much as the server negotiated, instead of 64 KiB |
 | `patch_rename_replace.py` | shared | adds `smb2_rename2()`, whose `SMB2_RENAME_REPLACE_IF_EXISTS` replaces an existing file in one step, behind `dart_smb2`'s `rename(..., overwrite: true)` |

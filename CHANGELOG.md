@@ -3,6 +3,7 @@
 ### All platforms
 **Added**
 - `patch_file_compound.py`: `smb2_read_file()` and `smb2_write_file()` read or write a small file in one round trip instead of three, and refuse with `E2BIG` what does not fit in one compound.
+- `patch_opendir_compound.py`: a listing sends its first two queries with the open of the directory, so a small directory takes two round trips instead of four.
 - `patch_seal_gcm_no_copy.py`: a request sealed with AES-GCM (SMB 3.1.1) is encrypted straight from its buffers, without being zeroed and copied first, and every sealed copy is freed as soon as it is sent.
 
 ## [0.5.1] - 29-11-2026

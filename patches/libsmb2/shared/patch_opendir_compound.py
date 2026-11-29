@@ -1,0 +1,367 @@
+# Copyright © 2026 & onwards, Alessandro Di Ronza <ales.drnz@gmail.com>.
+# All rights reserved.
+# Use of this source code is governed by BSD 3-Clause license that can be found in the LICENSE file.
+
+"""Open a directory and ask for its entries twice in one round trip.
+
+opendir() sent a CREATE, then a QUERY_DIRECTORY once the CREATE reply came,
+then another one until the server said STATUS_NO_MORE_FILES, then a CLOSE:
+four round trips for a directory whose entries fit in one reply, which on
+a link with latency is most of the time of a listing.
+
+opendir() now sends CREATE + QUERY_DIRECTORY + QUERY_DIRECTORY as one
+related compound. The first query brings the first entries, the second the
+next ones or NO_MORE_FILES, so a small directory is listed in two round
+trips: the compound and the CLOSE. A directory with more entries goes on
+after the second reply with the queries an opendir without the compound
+sends after its CREATE. Both replies come in one PDU, which may not be
+larger than the negotiated MaxReadSize: each query asks for half of what
+one query may, and charges no more than (credits - 2) / 2.
+Below 4 credits, and on the ESP32 and PS2 builds, opendir() goes as it did.
+
+The three callbacks share the smb2dir; the last one to run goes on with
+the listing, or reports the first failure: the CREATE's when it failed,
+since the server fails the queries after it too. A server may cancel a
+compound member that would go asynchronous (Samba answers it with
+STATUS_INTERNAL_ERROR or STATUS_CANCELLED): the query is then asked again,
+on its own. When the caller of smb2_opendir_async_pdu() frees the pdu
+before the CREATE reply, the queries that are already sent still hold the
+smb2dir, which their callbacks free once the last of them has run.
+
+Touches:
+  include/libsmb2-private.h  — the compound's state in struct smb2dir
+  lib/libsmb2.c              — the compound and its callbacks
+
+The script is BSD-3-Clause; the code it adds to libsmb2 is distributed
+under libsmb2's LGPL-2.1-or-later.
+"""
+import os
+import sys
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+from _patchlib import Patch  # noqa: E402
+
+p = Patch(sys.argv[1], sentinel=("lib/libsmb2.c", "opendir_compound_length("))
+
+# ── include/libsmb2-private.h — the state of the compound ────────────────────
+p.replace(
+    "include/libsmb2-private.h",
+    "        struct smb2_pdu *cancel_pdu;\n"
+    "        void (*cancel_free_cb)(void *);\n",
+    "        struct smb2_pdu *cancel_pdu;\n"
+    "        void (*cancel_free_cb)(void *);\n"
+    "\n"
+    "        /*\n"
+    "         * dart_smb2: the CREATE + QUERY_DIRECTORY x 2 compound of opendir\n"
+    "         * (patch_opendir_compound.py): the members whose callback has not\n"
+    "         * run, the first failure (an NT status, or else a -errno), whether\n"
+    "         * a reply said NO_MORE_FILES, and whether the caller freed the\n"
+    "         * pdu. 0 when the opendir is not a compound.\n"
+    "         */\n"
+    "        int compound_pending;\n"
+    "        uint32_t compound_status;\n"
+    "        int compound_err;\n"
+    "        int compound_eof;\n"
+    "        int compound_cancelled;\n",
+)
+
+# ── lib/libsmb2.c — the compound's callbacks, before opendir_cancelled() ─────
+p.replace(
+    "lib/libsmb2.c",
+    "/* The caller freed the opendir pdu before its callback ran */\n"
+    "static void\n"
+    "opendir_cancelled(void *private_data)\n"
+    "{\n"
+    "        struct smb2dir *dir = private_data;\n"
+    "\n"
+    "        if (dir->cancel_free_cb) {\n"
+    "                dir->cancel_free_cb(dir->cb_data);\n"
+    "        }\n"
+    "        free_smb2dir(NULL, dir);\n"
+    "}\n",
+    "/*\n"
+    " * dart_smb2: the output buffer of each query of the opendir compound,\n"
+    " * or 0 when opendir goes without one (see patch_opendir_compound.py).\n"
+    " * Both replies come in one PDU, which may not be larger than MaxReadSize\n"
+    " * (smb2_recv_pdu_cap()), and the compound must not charge more than the\n"
+    " * credits held.\n"
+    " */\n"
+    "static uint32_t\n"
+    "opendir_compound_length(struct smb2_context *smb2)\n"
+    "{\n"
+    "#if !defined(ESP_PLATFORM) && !defined(__PS2__)\n"
+    "        uint32_t len = DEFAULT_OUTPUT_BUFFER_LENGTH;\n"
+    "\n"
+    "        if (smb2->credits < 4) {\n"
+    "                return 0;\n"
+    "        }\n"
+    "        if (smb2->max_transact_size > 0 && smb2->max_read_size > 0) {\n"
+    "                len = smb2->max_transact_size < smb2->max_read_size ?\n"
+    "                        smb2->max_transact_size : smb2->max_read_size;\n"
+    "        }\n"
+    "        len /= 2;\n"
+    "        if (smb2->supports_multi_credit) {\n"
+    "                uint32_t budget = (uint32_t)(smb2->credits - 2) / 2;\n"
+    "\n"
+    "                if (len > budget * 65536) {\n"
+    "                        len = budget * 65536;\n"
+    "                }\n"
+    "        } else if (len > DEFAULT_OUTPUT_BUFFER_LENGTH) {\n"
+    "                len = DEFAULT_OUTPUT_BUFFER_LENGTH;\n"
+    "        }\n"
+    "        if (len < 8192) {\n"
+    "                return 0;\n"
+    "        }\n"
+    "        return len & ~7U;\n"
+    "#else\n"
+    "        return 0;\n"
+    "#endif\n"
+    "}\n"
+    "\n"
+    "static void\n"
+    "opendir_cb(struct smb2_context *smb2, int status,\n"
+    "           void *command_data, void *private_data);\n"
+    "\n"
+    "/* Every member of the compound has run: go on with the listing, or\n"
+    " * report its first failure. */\n"
+    "static void\n"
+    "opendir_compound_done(struct smb2_context *smb2, struct smb2dir *dir)\n"
+    "{\n"
+    "        struct smb2_pdu *pdu;\n"
+    "\n"
+    "        if (dir->compound_cancelled) {\n"
+    "                free_smb2dir(smb2, dir);\n"
+    "                return;\n"
+    "        }\n"
+    "        if (dir->compound_status != SMB2_STATUS_SUCCESS) {\n"
+    "                smb2_set_nterror(smb2, dir->compound_status,\n"
+    "                                 \"Opendir failed with (0x%08x) %s.\",\n"
+    "                                 dir->compound_status,\n"
+    "                                 nterror_to_str(dir->compound_status));\n"
+    "                dir->cb(smb2, -nterror_to_errno(dir->compound_status),\n"
+    "                        NULL, dir->cb_data);\n"
+    "                free_smb2dir(smb2, dir);\n"
+    "                return;\n"
+    "        }\n"
+    "        if (dir->compound_err) {\n"
+    "                dir->cb(smb2, dir->compound_err, NULL, dir->cb_data);\n"
+    "                free_smb2dir(smb2, dir);\n"
+    "                return;\n"
+    "        }\n"
+    "\n"
+    "        if (dir->compound_eof) {\n"
+    "                struct smb2_close_request req;\n"
+    "\n"
+    "                /* We have all the data */\n"
+    "                memset(&req, 0, sizeof(struct smb2_close_request));\n"
+    "                req.flags = SMB2_CLOSE_FLAG_POSTQUERY_ATTRIB;\n"
+    "                memcpy(req.file_id, dir->file_id, SMB2_FD_SIZE);\n"
+    "\n"
+    "                pdu = smb2_cmd_close_async(smb2, &req, od_close_cb, dir);\n"
+    "                if (pdu == NULL) {\n"
+    "                        dir->cb(smb2, -ENOMEM, NULL, dir->cb_data);\n"
+    "                        free_smb2dir(smb2, dir);\n"
+    "                        return;\n"
+    "                }\n"
+    "                smb2_queue_pdu(smb2, pdu);\n"
+    "                if (smb2->queue_rejected) {\n"
+    "                        dir->cb(smb2, -EIO, NULL, dir->cb_data);\n"
+    "                        free_smb2dir(smb2, dir);\n"
+    "                }\n"
+    "        } else {\n"
+    "                struct smb2_create_reply rep;\n"
+    "\n"
+    "                /* We need to get more data: from here as an opendir\n"
+    "                 * without the compound goes on after its CREATE. */\n"
+    "                memset(&rep, 0, sizeof(struct smb2_create_reply));\n"
+    "                memcpy(rep.file_id, dir->file_id, SMB2_FD_SIZE);\n"
+    "                opendir_cb(smb2, SMB2_STATUS_SUCCESS, &rep, dir);\n"
+    "        }\n"
+    "}\n"
+    "\n"
+    "static void\n"
+    "opendir_compound_unref(struct smb2_context *smb2, struct smb2dir *dir)\n"
+    "{\n"
+    "        if (--dir->compound_pending == 0) {\n"
+    "                opendir_compound_done(smb2, dir);\n"
+    "        }\n"
+    "}\n"
+    "\n"
+    "static int\n"
+    "opendir_compound_failed(struct smb2dir *dir)\n"
+    "{\n"
+    "        return dir->compound_cancelled ||\n"
+    "                dir->compound_status != SMB2_STATUS_SUCCESS ||\n"
+    "                dir->compound_err != 0;\n"
+    "}\n"
+    "\n"
+    "static void\n"
+    "opendir_compound_create_cb(struct smb2_context *smb2, int status,\n"
+    "                           void *command_data, void *private_data)\n"
+    "{\n"
+    "        struct smb2dir *dir = private_data;\n"
+    "        struct smb2_create_reply *rep = command_data;\n"
+    "\n"
+    "        /* Completed: freeing the caller's pdu no longer cancels */\n"
+    "        if (dir->cancel_pdu) {\n"
+    "                dir->cancel_pdu->free_cb = NULL;\n"
+    "                dir->cancel_pdu = NULL;\n"
+    "        }\n"
+    "\n"
+    "        if (!opendir_compound_failed(dir)) {\n"
+    "                if (status != SMB2_STATUS_SUCCESS) {\n"
+    "                        dir->compound_status = status;\n"
+    "                } else if (rep == NULL) {\n"
+    "                        dir->compound_err = -EIO;\n"
+    "                } else {\n"
+    "                        memcpy(dir->file_id, rep->file_id, SMB2_FD_SIZE);\n"
+    "                }\n"
+    "        }\n"
+    "        opendir_compound_unref(smb2, dir);\n"
+    "}\n"
+    "\n"
+    "static void\n"
+    "opendir_compound_query_cb(struct smb2_context *smb2, int status,\n"
+    "                          void *command_data, void *private_data)\n"
+    "{\n"
+    "        struct smb2dir *dir = private_data;\n"
+    "        struct smb2_query_directory_reply *rep = command_data;\n"
+    "\n"
+    "        if (!opendir_compound_failed(dir) && !dir->compound_eof) {\n"
+    "                if (status == SMB2_STATUS_SUCCESS) {\n"
+    "                        struct smb2_iovec vec _U_;\n"
+    "                        int ret = -EIO;\n"
+    "\n"
+    "                        if (rep != NULL) {\n"
+    "                                vec.buf = rep->output_buffer;\n"
+    "                                vec.len = rep->output_buffer_length;\n"
+    "                                ret = decode_dirents(smb2, dir, &vec);\n"
+    "                        }\n"
+    "                        if (ret < 0) {\n"
+    "                                dir->compound_err = ret;\n"
+    "                        }\n"
+    "                } else if ((uint32_t)status == SMB2_STATUS_NO_MORE_FILES) {\n"
+    "                        dir->compound_eof = 1;\n"
+    "                } else if ((uint32_t)status == SMB2_STATUS_CANCELLED ||\n"
+    "                           (uint32_t)status == SMB2_STATUS_INTERNAL_ERROR) {\n"
+    "                        /* Cancelled by the server, as a compound member\n"
+    "                         * that went async: asked again after. */\n"
+    "                } else {\n"
+    "                        dir->compound_status = status;\n"
+    "                }\n"
+    "        }\n"
+    "        opendir_compound_unref(smb2, dir);\n"
+    "}\n"
+    "\n"
+    "/* Chain the two queries to the CREATE of an opendir, on its FileId. */\n"
+    "static int\n"
+    "opendir_compound_add_queries(struct smb2_context *smb2, struct smb2dir *dir,\n"
+    "                             struct smb2_pdu *pdu, uint32_t len)\n"
+    "{\n"
+    "        struct smb2_query_directory_request req;\n"
+    "        struct smb2_pdu *next_pdu;\n"
+    "        int i;\n"
+    "\n"
+    "        for (i = 0; i < 2; i++) {\n"
+    "                memset(&req, 0, sizeof(struct smb2_query_directory_request));\n"
+    "                req.file_information_class = SMB2_FILE_ID_FULL_DIRECTORY_INFORMATION;\n"
+    "                req.flags = 0;\n"
+    "                memcpy(req.file_id, compound_file_id, SMB2_FD_SIZE);\n"
+    "                req.output_buffer_length = len;\n"
+    "                req.name = \"*\";\n"
+    "\n"
+    "                next_pdu = smb2_cmd_query_directory_async(smb2, &req,\n"
+    "                                opendir_compound_query_cb, dir);\n"
+    "                if (next_pdu == NULL) {\n"
+    "                        return -1;\n"
+    "                }\n"
+    "                smb2_add_compound_pdu(smb2, pdu, next_pdu);\n"
+    "        }\n"
+    "        dir->compound_pending = 3;\n"
+    "        return 0;\n"
+    "}\n"
+    "\n"
+    "/* The caller freed the opendir pdu before its callback ran */\n"
+    "static void\n"
+    "opendir_cancelled(void *private_data)\n"
+    "{\n"
+    "        struct smb2dir *dir = private_data;\n"
+    "\n"
+    "        if (dir->cancel_free_cb) {\n"
+    "                dir->cancel_free_cb(dir->cb_data);\n"
+    "        }\n"
+    "        /*\n"
+    "         * dart_smb2: a compound that was sent has its queries on the\n"
+    "         * waitqueue, apart from the CREATE: their callbacks still run and\n"
+    "         * free dir after the last one. One that was not sent is still\n"
+    "         * chained, and its queries were freed with it, before this ran.\n"
+    "         */\n"
+    "        if (dir->compound_pending > 0 && dir->cancel_pdu != NULL &&\n"
+    "            dir->cancel_pdu->next_compound == NULL) {\n"
+    "                dir->compound_cancelled = 1;\n"
+    "                dir->cancel_pdu = NULL;\n"
+    "                if (--dir->compound_pending > 0) {\n"
+    "                        return;\n"
+    "                }\n"
+    "        }\n"
+    "        free_smb2dir(NULL, dir);\n"
+    "}\n",
+)
+
+# ── lib/libsmb2.c — _smb2_opendir_async() sends the compound ─────────────────
+p.replace(
+    "lib/libsmb2.c",
+    "        struct smb2_create_request req;\n"
+    "        struct smb2dir *dir;\n"
+    "        struct smb2_pdu *pdu;\n"
+    "\n"
+    "        if (smb2 == NULL) {\n"
+    "                return NULL;\n"
+    "        }\n"
+    "\n"
+    "        if (path == NULL) {\n"
+    "                path = \"\";\n"
+    "        }\n",
+    "        struct smb2_create_request req;\n"
+    "        struct smb2dir *dir;\n"
+    "        struct smb2_pdu *pdu;\n"
+    "        uint32_t compound_len;\n"
+    "\n"
+    "        if (smb2 == NULL) {\n"
+    "                return NULL;\n"
+    "        }\n"
+    "\n"
+    "        if (path == NULL) {\n"
+    "                path = \"\";\n"
+    "        }\n"
+    "        /* dart_smb2: the queries go with the CREATE (see\n"
+    "         * patch_opendir_compound.py). */\n"
+    "        compound_len = opendir_compound_length(smb2);\n",
+)
+p.replace(
+    "lib/libsmb2.c",
+    "        pdu = smb2_cmd_create_async(smb2, &req, opendir_cb, dir);\n"
+    "        if (pdu == NULL) {\n"
+    "                free_smb2dir(smb2, dir);\n"
+    "                smb2_set_error(smb2, \"Failed to create opendir command.\");\n"
+    "                return NULL;\n"
+    "        }\n",
+    "        pdu = smb2_cmd_create_async(smb2, &req, compound_len ?\n"
+    "                                    opendir_compound_create_cb : opendir_cb,\n"
+    "                                    dir);\n"
+    "        if (pdu == NULL) {\n"
+    "                free_smb2dir(smb2, dir);\n"
+    "                smb2_set_error(smb2, \"Failed to create opendir command.\");\n"
+    "                return NULL;\n"
+    "        }\n"
+    "        if (compound_len &&\n"
+    "            opendir_compound_add_queries(smb2, dir, pdu, compound_len) < 0) {\n"
+    "                smb2_free_pdu(smb2, pdu);\n"
+    "                free_smb2dir(smb2, dir);\n"
+    "                smb2_set_error(smb2, \"Failed to create query command.\");\n"
+    "                return NULL;\n"
+    "        }\n",
+)
+
+p.done("Patched: opendir sends CREATE + QUERY_DIRECTORY x 2 in one compound (libsmb2-private.h, libsmb2.c)")
