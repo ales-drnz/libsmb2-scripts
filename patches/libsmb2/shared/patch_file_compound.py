@@ -295,7 +295,7 @@ p.replace(
     "                        } else {\n"
     "                                fc->done = rep != NULL ? rep->count : 0;\n"
     "                        }\n"
-    "                } else if ((uint32_t)status != SMB2_STATUS_END_OF_FILE) {\n"
+    "                } else {\n"
     "                        fc->status = status;\n"
     "                }\n"
     "        }\n"
