@@ -1,3 +1,9 @@
+## [0.5.2] - unreleased
+
+### All platforms
+**Added**
+- `patch_seal_gcm_no_copy.py`: a request sealed with AES-GCM (SMB 3.1.1) is encrypted straight from its buffers, without being zeroed and copied first, and every sealed copy is freed as soon as it is sent.
+
 ## [0.5.1] - 29-11-2026
 
 ### All platforms

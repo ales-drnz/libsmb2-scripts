@@ -264,6 +264,7 @@ Every patch is a Python script with a docstring that says why it exists. It find
 | `patch_rename_replace.py` | shared | adds `smb2_rename2()`, whose `SMB2_RENAME_REPLACE_IF_EXISTS` replaces an existing file in one step, behind `dart_smb2`'s `rename(..., overwrite: true)` |
 | `patch_scripts_release.py` | shared | adds `smb2_scripts_release()`, which returns the release the library was built as (`LIBSMB2_RELEASE`, e.g. `"r15"`), so `dart_smb2` refuses a libsmb2 of another release or of upstream |
 | `patch_rmdir_disposition.py` | shared | makes `rmdir` fail on a directory that is not empty |
+| `patch_seal_gcm_no_copy.py` | shared | seals a request with AES-GCM straight from its buffers, without zeroing and copying it first, and frees the sealed copy once it is sent |
 | `patch_signing_gmac.py` | shared | signs with AES-GMAC on SMB 3.1.1 when the server offers it, instead of AES-CMAC |
 | `patch_timeout_partial_write.py` | shared | closes the connection when a request times out half written |
 | `patch_truncate_non_directory.py` | shared | makes `truncate` fail on a directory |
