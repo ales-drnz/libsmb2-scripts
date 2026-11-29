@@ -70,6 +70,29 @@ jobs:
           python3 verify/hostile/check_regressions.py \
             "$RUNNER_TEMP/hostile/asan/harness" "$RUNNER_TEMP/hostile/out"
 
+  # Every case of verify/hostile/hostile_cases.py, not only the ones of
+  # regressions.tsv, against the same ASan + UBSan build: an outcome worse
+  # than verify/hostile/expected.tsv records fails (check_sweep.py says how
+  # it compares them). x86_64 only, eight cases at a time: most of the
+  # sweep waits on the library's timeouts.
+  sweep:
+    name: Hostile server sweep
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Hostile server sweep
+        run: |
+          verify/hostile/build_asan.sh "$RUNNER_TEMP/hostile"
+          python3 verify/hostile/check_sweep.py --jobs 8 \
+            "$RUNNER_TEMP/hostile/asan/harness" "$RUNNER_TEMP/hostile/out"
+      - if: failure()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: hostile-sweep
+          path: ${{ runner.temp }}/hostile/out/
+          if-no-files-found: ignore
+
   linux:
     name: Linux
     runs-on: ubuntu-24.04
