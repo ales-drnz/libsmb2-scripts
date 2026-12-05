@@ -21,8 +21,10 @@ the size of the file the CLOSE reply gave.
 
 Both refuse with -E2BIG what one compound cannot carry, so the caller
 falls back to the handle API: more than the negotiated MaxReadSize or
-MaxWriteSize (64 KiB without multi-credit), or a compound that charges
-more credits than are held. A CREATE that fails fails the requests after
+MaxWriteSize (64 KiB without multi-credit), a read whose replies would not
+fit in MaxTransactSize with 4 KiB to spare (ksmbd counts the data against
+that and, past it, drops the CLOSE reply and signs the wrong one), or a
+compound that charges more credits than are held. A CREATE that fails fails the requests after
 it in the server too; the callback reports the status of the CREATE, the
 first failure, and the CLOSE only when everything before it succeeded. A
 path that is a symbolic link fails with STATUS_STOPPED_ON_SYMLINK (-ENOLINK),
@@ -381,6 +383,15 @@ p.replace(
     "                                         smb2->max_read_size)) {\n"
     "                smb2_set_error(smb2, \"%u bytes do not fit in one %s\",\n"
     "                               count, is_write ? \"write\" : \"read\");\n"
+    "                return -E2BIG;\n"
+    "        }\n"
+    "        /* ksmbd counts the READ data against a reply buffer of\n"
+    "         * MaxTransactSize, though the data is not in it, and past it\n"
+    "         * drops the CLOSE reply: keep the replies under it. */\n"
+    "        if (!is_write && smb2->max_transact_size > 0 &&\n"
+    "            (uint64_t)count + 4096 > smb2->max_transact_size) {\n"
+    "                smb2_set_error(smb2, \"%u bytes do not fit in one \"\n"
+    "                               \"compound read\", count);\n"
     "                return -E2BIG;\n"
     "        }\n"
     "\n"

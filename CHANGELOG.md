@@ -8,6 +8,7 @@
 - A failure that upstream reports only as `STATUS_FILE_IS_A_DIRECTORY` now gives the errno `EISDIR` instead of `EPERM`.
 - `verify/exports.txt` lists `smb2_set_random_provider`, which upstream now exports.
 - `verify/hostile/hostile_server.py` says its 3.1.1 sessions are guest, since nothing it sends is signed.
+- `smb2_read_file()` keeps a compound read under the server's `MaxTransactSize`, past which ksmbd drops the CLOSE reply, and refuses it with `E2BIG`.
 
 **Added**
 - `patch_compound_skip_element.py`: a reply with no request, or an interim one, inside a compound skips its own element only, so the rest of the chain is still delivered.
