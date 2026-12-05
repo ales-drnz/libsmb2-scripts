@@ -5,7 +5,9 @@
 """A hostile fake SMB2 server (Python 3, standard library only).
 
 It speaks enough SMB2 to take a client through NEGOTIATE, SESSION_SETUP
-(an NTLMSSP challenge; any credentials are accepted, nothing is signed) and
+(an NTLMSSP challenge; any credentials are accepted, nothing is signed; on
+3.1.1 the session is said to be guest, as the client requires a signed
+final leg of any other) and
 TREE_CONNECT, serves one directory with one file and one symbolic link, a
 srvsvc pipe for share enumeration, and answers ONE chosen request with a
 malformed reply. One case per run:
@@ -384,7 +386,10 @@ class Conn:
         if self.ss_legs == 1:
             tok = ntlm_challenge()
             return Rep(q, ST_MORE, struct.pack('<HHHH', 9, 0, 72, len(tok)) + tok)
-        return Rep(q, ST_OK, struct.pack('<HHHH', 9, 0, 72, 0))
+        # Guest on 3.1.1: the client requires the final leg of any other
+        # session to be signed, and nothing here is.
+        flags = 1 if self.dialect == 0x0311 else 0
+        return Rep(q, ST_OK, struct.pack('<HHHH', 9, flags, 72, 0))
 
     def do_logoff(self, q):
         return Rep(q, ST_OK, struct.pack('<HH', 4, 0))

@@ -1,3 +1,24 @@
+## [0.5.3] - unreleased
+
+### All platforms
+**Changed**
+- The libraries are `libsmb2-r17`, built from upstream master of 05-12-2026, which carries the listing length, the half-written timeout and the UTF-16 reads sent from here.
+- `patch_query_directory_length.py`, `patch_timeout_partial_write.py` and `patch_unicode_unaligned.py` are gone: upstream merged them as they were.
+- `smb2_init_context()` fails when the system has no random source ready, instead of falling back to a weak generator.
+- A failure that upstream reports only as `STATUS_FILE_IS_A_DIRECTORY` now gives the errno `EISDIR` instead of `EPERM`.
+- `verify/exports.txt` lists `smb2_set_random_provider`, which upstream now exports.
+- `verify/hostile/hostile_server.py` says its 3.1.1 sessions are guest, since nothing it sends is signed.
+
+**Added**
+- `patch_compound_skip_element.py`: a reply with no request, or an interim one, inside a compound skips its own element only, so the rest of the chain is still delivered.
+- `patch_session_setup_signed.py`: on SMB 3.1.1 the final session setup reply must be signed unless the session is guest or null, and signatures are compared in constant time.
+- `patch_cipher_order.py`: AES-128-GCM is offered ahead of AES-256-GCM, cheaper with the same 128-bit session key, for servers that follow the client's order.
+- `verify/hostile`: the case `ss_final_unsigned_311`, and the expected outcomes of the compound cases the skip changes.
+
+### Windows
+**Changed**
+- `patch_windows_csprng.py` is gone: upstream draws from `BCryptGenRandom` itself, and fails rather than fall back to `rand()`.
+
 ## [0.5.2] - 30-11-2026
 
 ### All platforms

@@ -554,9 +554,9 @@ compound_only_first	timeout
 compound_separate_frames	accepted
 compound_reversed	clean-error
 compound_swapped_in_chain	clean-error
-compound_duplicate_element	timeout
+compound_duplicate_element	accepted
 compound_extra_unknown_tail	accepted
-compound_300_unknown	timeout
+compound_300_unknown	clean-error
 compound_first_fails_rest_ok	MEMORY	upstream leak: smb2_process_query_info_variable keeps the buffer of a reply that fails to decode
 compound_qinfo_fails	accepted
 compound_close_fails	clean-error
@@ -564,7 +564,7 @@ compound_readlink_ioctl_fails	clean-error
 compound_readlink_create_fails	clean-error
 compound_mkdir_close_fails	clean-error
 compound_rename_setinfo_fails	clean-error
-compound_pending_inside	timeout
+compound_pending_inside	clean-error
 readlink_substitute_len_ffff	MEMORY	upstream leak: smb2_process_ioctl_variable keeps the buffer of a reply that fails to decode
 readlink_substitute_off_ffff	MEMORY	upstream leak: smb2_process_ioctl_variable keeps the buffer of a reply that fails to decode
 readlink_substitute_off_len_past	MEMORY	upstream leak: smb2_process_ioctl_variable keeps the buffer of a reply that fails to decode
@@ -675,7 +675,7 @@ shareenum_trailing_data	clean-error
 shareenum_two_frags_mixed_byte_order	clean-error
 shareenum_two_frags_ok	accepted
 shareenum_two_frags_second_len_short	clean-error
-shareenum_empty_output	MEMORY	upstream: smb2-share-enum.c copies an empty read reply from NULL (UBSan)
+shareenum_empty_output	clean-error
 shareenum_overflow_then_read_ok	accepted
 shareenum_overflow_then_read_nothing	clean-error
 shareenum_overflow_then_read_garbage	clean-error
@@ -835,6 +835,7 @@ ss_success_at_first_leg_311	accepted
 ss_final_with_blob	accepted
 ss_final_signed_garbage_210	accepted
 ss_final_signed_garbage_311	clean-error
+ss_final_unsigned_311	clean-error
 ss_session_flags_guest	accepted
 ss_session_flags_guest_311	accepted
 ss_session_flags_null	accepted
@@ -918,7 +919,7 @@ rf_reversed	clean-error
 rf_split_mid_read	accepted
 rf_only_create	timeout
 rf_close_mid_compound	clean-error
-rf_pending_read	timeout
+rf_pending_read	clean-error
 rf_low_credits	clean-error
 wf_create_fails	clean-error
 wf_write_fails	clean-error
@@ -939,7 +940,7 @@ od_separate_frames	accepted
 od_reversed	clean-error
 od_split_mid_q1	accepted
 od_only_create	timeout
-od_pending_q1	timeout
+od_pending_q1	clean-error
 od_low_credits	accepted
 od_cancel_sent	accepted
 od_cancel_sent_create_fails	accepted

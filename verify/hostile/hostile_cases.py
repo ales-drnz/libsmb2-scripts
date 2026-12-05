@@ -1213,6 +1213,8 @@ C('ss_final_signed_garbage_210', 'e', SESSION_SETUP,
 C('ss_final_signed_garbage_311', 'e', SESSION_SETUP,
   lambda r, q, c: r.hdr.update(flags=9, sig=b'\xaa' * 16), nth=2, ver=0x0311, group=A,
   desc='final leg flagged SIGNED with a garbage signature (3.1.1)')
+C('ss_final_unsigned_311', 'e', SESSION_SETUP, lambda r, q, c: r.p16(2, 0), nth=2,
+  ver=0x0311, group=A, desc='final leg of a session that is not guest, unsigned (3.1.1)')
 for fl, nm in ((1, 'guest'), (2, 'null'), (4, 'encrypt_data'), (0xffff, 'ffff')):
     C('ss_session_flags_' + nm, 'dsorc', SESSION_SETUP,
       lambda r, q, c, fl=fl: r.p16(2, fl), nth=2, group=A,

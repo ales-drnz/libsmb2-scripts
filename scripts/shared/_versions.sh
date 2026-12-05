@@ -19,7 +19,7 @@
 # entropy is available). Those patches are gone.
 #
 # OpenSSL is on (HAVE_OPENSSL in config.h): libsmb2 signs and seals through
-# libcrypto, and offers AES-256-GCM and AES-128-GCM ahead of AES-128-CCM on
+# libcrypto, and offers AES-128-GCM and AES-256-GCM ahead of AES-128-CCM on
 # SMB 3.1.1. libcrypto is built from the pinned tarball below and linked
 # statically into each library, whose export list keeps its symbols
 # private. QUIC and SMB Direct (lib/quic.c, lib/smbdirect.c) stay off: their

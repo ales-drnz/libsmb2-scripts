@@ -25,7 +25,7 @@
 #define VERSION "7.0.0"
 /*
  * Signing and sealing through OpenSSL 3's libcrypto, on every platform:
- * AES-256-GCM and AES-128-GCM on SMB 3.1.1, AES-128-CCM, AES-CMAC and
+ * AES-128-GCM and AES-256-GCM on SMB 3.1.1, AES-128-CCM, AES-CMAC and
  * HMAC-SHA256. Each build script builds the pinned libcrypto
  * (OPENSSL_VERSION in _versions.sh) and links it statically.
  */

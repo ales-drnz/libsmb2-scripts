@@ -6,3 +6,4 @@ upstream a0ceca2 (session setup legs)	^ss_more_processing_forever$
 patch_file_compound.py	^rf_|^wf_
 patch_opendir_compound.py	^od_
 upstream e732be8 (unicode unaligned)	^ss_spnego_valid$
+patch_compound_skip_element.py	^compound_300_unknown$|^compound_duplicate_element$|^compound_pending_inside$
