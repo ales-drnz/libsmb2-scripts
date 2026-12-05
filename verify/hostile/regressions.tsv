@@ -5,4 +5,4 @@ patch_reply_stall_timeout.py	_body_cut_to_\d+$|_header_only(_negotiate|_echo)?$|
 upstream a0ceca2 (session setup legs)	^ss_more_processing_forever$
 patch_file_compound.py	^rf_|^wf_
 patch_opendir_compound.py	^od_
-patch_unicode_unaligned.py	^ss_spnego_valid$
+upstream e732be8 (unicode unaligned)	^ss_spnego_valid$

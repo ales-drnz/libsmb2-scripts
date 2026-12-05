@@ -187,6 +187,7 @@ smb2_set_error
 smb2_set_opaque
 smb2_set_oplock_or_lease_break_callback
 smb2_set_passthrough
+smb2_set_random_provider
 smb2_set_password
 smb2_set_password_from_file
 smb2_set_pdu_message_id

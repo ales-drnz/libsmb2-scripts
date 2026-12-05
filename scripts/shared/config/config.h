@@ -11,8 +11,8 @@
  *
  * The HAVE_ARC4RANDOM_BUF / HAVE_GETRANDOM / HAVE_DEV_URANDOM defines feed
  * smb2_random_bytes() (lib/init.c) — the CSPRNG used for the client
- * challenge, preauth salt and CCM nonce. Every platform must hit a real
- * entropy source; the weak random() fallback is a last resort only.
+ * challenge, preauth salt and per-pdu nonces. Windows uses BCryptGenRandom
+ * without a define. With no source, smb2_init_context() fails.
  */
 #ifndef _LIBSMB2_CONFIG_H_
 #define _LIBSMB2_CONFIG_H_
@@ -20,7 +20,7 @@
 /* #undef HAVE_GSSAPI_GSSAPI_H */
 /* #undef HAVE_DCERPC_FULL */          /* full DCE/RPC stays in libdcerpc */
 #define PACKAGE "libsmb2"
-/* configure.ac of the pinned commit says 7.0.0 (git describe: 6.2-606). */
+/* configure.ac of the pinned commit says 7.0.0 (git describe: 7.0.0-53). */
 #define PACKAGE_VERSION "7.0.0"
 #define VERSION "7.0.0"
 /*
@@ -101,20 +101,10 @@
 #define HAVE_INTTYPES_H 1
 #define STDC_HEADERS 1
 /*
- * Windows has no arc4random/getrandom//dev/urandom, so without this
- * smb2_random_bytes() would fall back to rand() for the NTLMv2 client
- * challenge, the preauth salt and the AES-CCM nonce. CNG's
- * BCryptGenRandom() is the system CSPRNG; needs -lbcrypt.
- */
-#define HAVE_BCRYPT_GENRANDOM 1
-/*
  * POSIX functions the Windows CRT does not provide. lib/compat.c ships
- * implementations behind these NEED_* switches (its _WINDOWS block maps
- * them onto rand()/srand()/GetCurrentProcessId()); without them
- * lib/init.c fails to link with undefined random/srandom/getlogin_r.
+ * an implementation behind this NEED_* switch; without it lib/init.c
+ * fails to link with an undefined getlogin_r.
  */
-#define NEED_RANDOM 1
-#define NEED_SRANDOM 1
 #define NEED_GETLOGIN_R 1
 /*
  * The UCRT has no O_DIRECTORY, and without it smb2_open() asks for a
