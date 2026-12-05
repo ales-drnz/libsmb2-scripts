@@ -15,6 +15,10 @@ create_cb_2() now records that status when it is the first failure.
 
 ftruncate shares struct create_cb_data and its callbacks are not touched.
 
+unlink itself now goes through patch_remove_disposition.py, which records
+the status of each command; create_cb_2() still serves mkdir and the
+symlink cleanup's smb2_unlink_internal().
+
 The script is BSD-3-Clause; the code it adds to libsmb2 is distributed
 under libsmb2's LGPL-2.1-or-later.
 """

@@ -2,19 +2,44 @@
 # All rights reserved.
 # Use of this source code is governed by BSD 3-Clause license that can be found in the LICENSE file.
 
-"""Make rmdir report a directory that is not empty.
+"""Make rmdir and unlink fail on the wrong kind of object, and say why.
 
-smb2_rmdir_async() opens the directory with FILE_DELETE_ON_CLOSE and
-closes it. For a directory that still has entries the server accepts both
-the create and the close and simply does not delete it ([MS-FSA] 2.1.5.4),
-so rmdir() returned 0 while the directory stayed. dart_smb2's integration
-suite caught it against Samba 4.23.
+smb2_rmdir_async() and smb2_unlink_async() opened the path with
+FILE_DELETE_ON_CLOSE and closed it. For a directory that still has
+entries the server accepts both the create and the close and simply does
+not delete it ([MS-FSA] 2.1.5.4), so rmdir() returned 0 while the
+directory stayed; unlink() did the same on a directory, and deleted an
+empty one. dart_smb2's deleteFile() is unlink(), deleteDirectory() rmdir().
 
-rmdir now sends CREATE (DELETE access, directory, the reparse point
-itself) + SET_INFO FileDispositionInformation(DeletePending = 1) + CLOSE,
-the way Windows' RemoveDirectory does: the SET_INFO answers
-STATUS_DIRECTORY_NOT_EMPTY, which reaches the caller as -ENOTEMPTY with
-the NT status recorded.
+Both now send CREATE (DELETE access, the reparse point itself) + SET_INFO
+FileDispositionInformation(DeletePending = 1) + CLOSE in one compound,
+the way Windows' RemoveDirectory and DeleteFile do. rmdir opens with
+FILE_DIRECTORY_FILE, so a file fails with STATUS_NOT_A_DIRECTORY and a
+directory with entries with STATUS_DIRECTORY_NOT_EMPTY from the SET_INFO.
+unlink opens with FILE_NON_DIRECTORY_FILE, so a directory fails with
+STATUS_FILE_IS_A_DIRECTORY (-EISDIR). Without FILE_DELETE_ON_CLOSE on the
+open, that check is not skipped: ksmbd (up to Linux master of December 2026) leaves
+it out when the open asks for delete on close, and deleted an empty
+directory on unlink().
+
+Links to directories:
+  - Windows: the open carries FILE_OPEN_REPARSE_POINT, so it opens the
+    link itself, and a directory junction or directory symlink is a
+    directory object. unlink() of one fails with
+    STATUS_FILE_IS_A_DIRECTORY; rmdir removes the link, not its target
+    (as RemoveDirectory does on Windows). A symlink to a file is removed
+    by unlink().
+  - Samba follows symlinks on the server and does not hand SMB2 the link
+    itself without the SMB3 POSIX extensions, which libsmb2 does not
+    negotiate. A symlink to a directory fails unlink() with
+    STATUS_FILE_IS_A_DIRECTORY and rmdir() with
+    STATUS_DIRECTORY_NOT_EMPTY or STATUS_NOT_A_DIRECTORY; it cannot be
+    removed over SMB2, and its target is never touched. A symlink to a
+    file is removed by unlink() and its target kept; a dangling symlink
+    fails with STATUS_OBJECT_NAME_NOT_FOUND.
+
+The symlink cleanup, which removes a placeholder directory through
+smb2_unlink_internal() with is_dir set, is left as it was.
 
 The script is BSD-3-Clause; the code it adds to libsmb2 is distributed
 under libsmb2's LGPL-2.1-or-later.
@@ -26,7 +51,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 from _patchlib import Patch  # noqa: E402
 
-p = Patch(sys.argv[1], sentinel=("lib/libsmb2.c", 'patch_rmdir_disposition.py'))
+p = Patch(sys.argv[1], sentinel=("lib/libsmb2.c", 'patch_remove_disposition.py'))
 
 old = (
     "int\n"
@@ -37,13 +62,14 @@ old = (
     "}\n"
 )
 
-new = r'''/* dart_smb2: rmdir through FileDispositionInformation, so a directory
- * that is not empty fails instead of silently staying (see
- * patch_rmdir_disposition.py). */
+new = r'''/* dart_smb2: rmdir and unlink through FileDispositionInformation, so a
+ * directory that is not empty, or an object of the wrong kind, fails
+ * instead of silently staying or going (see patch_remove_disposition.py). */
 struct rmdir_cb_data {
         smb2_command_cb cb;
         void *cb_data;
         uint32_t status;
+        int is_dir;
 };
 
 static void
@@ -68,7 +94,8 @@ rmdir_cb_close(struct smb2_context *smb2, int status,
         }
         if (rmdir_data->status != SMB2_STATUS_SUCCESS) {
                 smb2_set_nterror(smb2, rmdir_data->status,
-                                 "Rmdir failed with (0x%08x) %s.",
+                                 "%s failed with (0x%08x) %s.",
+                                 rmdir_data->is_dir ? "Rmdir" : "Unlink",
                                  rmdir_data->status,
                                  nterror_to_str(rmdir_data->status));
         }
@@ -77,9 +104,9 @@ rmdir_cb_close(struct smb2_context *smb2, int status,
         free(rmdir_data);
 }
 
-int
-smb2_rmdir_async(struct smb2_context *smb2, const char *path,
-                 smb2_command_cb cb, void *cb_data)
+static int
+smb2_remove_async(struct smb2_context *smb2, const char *path, int is_dir,
+                  smb2_command_cb cb, void *cb_data)
 {
         struct rmdir_cb_data *rmdir_data;
         struct smb2_create_request cr_req;
@@ -99,16 +126,19 @@ smb2_rmdir_async(struct smb2_context *smb2, const char *path,
         }
         rmdir_data->cb = cb;
         rmdir_data->cb_data = cb_data;
+        rmdir_data->is_dir = is_dir;
 
         memset(&cr_req, 0, sizeof(struct smb2_create_request));
         cr_req.requested_oplock_level = SMB2_OPLOCK_LEVEL_NONE;
         cr_req.impersonation_level = SMB2_IMPERSONATION_IMPERSONATION;
         cr_req.desired_access = SMB2_DELETE;
-        cr_req.file_attributes = SMB2_FILE_ATTRIBUTE_DIRECTORY;
+        cr_req.file_attributes = is_dir ? SMB2_FILE_ATTRIBUTE_DIRECTORY :
+                SMB2_FILE_ATTRIBUTE_NORMAL;
         cr_req.share_access = SMB2_FILE_SHARE_READ | SMB2_FILE_SHARE_WRITE |
                 SMB2_FILE_SHARE_DELETE;
         cr_req.create_disposition = SMB2_FILE_OPEN;
-        cr_req.create_options = SMB2_FILE_DIRECTORY_FILE |
+        cr_req.create_options = (is_dir ? SMB2_FILE_DIRECTORY_FILE :
+                                  SMB2_FILE_NON_DIRECTORY_FILE) |
                 SMB2_FILE_OPEN_REPARSE_POINT;
         cr_req.name = path;
 
@@ -155,6 +185,34 @@ smb2_rmdir_async(struct smb2_context *smb2, const char *path,
 
         return 0;
 }
+
+int
+smb2_rmdir_async(struct smb2_context *smb2, const char *path,
+                 smb2_command_cb cb, void *cb_data)
+{
+        return smb2_remove_async(smb2, path, 1, cb, cb_data);
+}
 '''
 p.replace("lib/libsmb2.c", old, new)
-p.done("Patched lib/libsmb2.c: rmdir sets FileDispositionInformation and reports its status")
+
+# unlink comes before rmdir in libsmb2.c: declare what it now calls.
+p.replace(
+    "lib/libsmb2.c",
+    "int\n"
+    "smb2_unlink_async(struct smb2_context *smb2, const char *path,\n"
+    "                  smb2_command_cb cb, void *cb_data)\n"
+    "{\n"
+    "        return smb2_unlink_internal(smb2, path, 0, cb, cb_data);\n"
+    "}\n",
+    "static int\n"
+    "smb2_remove_async(struct smb2_context *smb2, const char *path, int is_dir,\n"
+    "                  smb2_command_cb cb, void *cb_data);\n"
+    "\n"
+    "int\n"
+    "smb2_unlink_async(struct smb2_context *smb2, const char *path,\n"
+    "                  smb2_command_cb cb, void *cb_data)\n"
+    "{\n"
+    "        return smb2_remove_async(smb2, path, 0, cb, cb_data);\n"
+    "}\n",
+)
+p.done("Patched lib/libsmb2.c: rmdir and unlink set FileDispositionInformation and report its status")

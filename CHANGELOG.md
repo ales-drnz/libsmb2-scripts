@@ -9,11 +9,15 @@
 - `verify/exports.txt` lists `smb2_set_random_provider`, which upstream now exports.
 - `verify/hostile/hostile_server.py` says its 3.1.1 sessions are guest, since nothing it sends is signed.
 - `smb2_read_file()` keeps a compound read under the server's `MaxTransactSize`, past which ksmbd drops the CLOSE reply, and refuses it with `E2BIG`.
+- `patch_rmdir_disposition.py` is now `patch_remove_disposition.py` and removes files too, taking over `patch_unlink_non_directory.py`: `unlink` sends CREATE, SET_INFO and CLOSE like Windows' `DeleteFile`, so ksmbd no longer deletes a directory.
 
 **Added**
 - `patch_compound_skip_element.py`: a reply with no request, or an interim one, inside a compound skips its own element only, so the rest of the chain is still delivered.
 - `patch_session_setup_signed.py`: on SMB 3.1.1 the final session setup reply must be signed unless the session is guest or null, and signatures are compared in constant time.
 - `patch_cipher_order.py`: AES-128-GCM is offered ahead of AES-256-GCM, cheaper with the same 128-bit session key, for servers that follow the client's order.
+- `patch_echo_sessionless.py`: ECHO is sent outside the session, unsigned and in the clear, as Samba and the Linux client send it, so ksmbd before Linux 7.2 answers it.
+- `patch_ksmbd_error_signature.py`: the signature ksmbd puts on a READ or TREE_CONNECT error over the wrong bytes is accepted once it verifies over those bytes.
+- `patch_directory_share_delete.py`: a directory open for a listing or a watch shares delete, as on Windows, so ksmbd no longer refuses renames inside a watched directory.
 - `verify/hostile`: the case `ss_final_unsigned_311`, and the expected outcomes of the compound cases the skip changes.
 
 ### Windows

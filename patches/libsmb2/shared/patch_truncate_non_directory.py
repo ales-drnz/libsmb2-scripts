@@ -10,8 +10,8 @@ grants the open, and the compound succeeded without changing anything, so
 truncate() of a directory returned 0 (posix truncate() fails with EISDIR).
 
 The open now carries FILE_NON_DIRECTORY_FILE, so a directory fails with
-STATUS_FILE_IS_A_DIRECTORY (-EPERM, libsmb2's errno for that status), as
-unlink does (patch_unlink_non_directory.py).
+STATUS_FILE_IS_A_DIRECTORY (-EISDIR), as unlink does
+(patch_remove_disposition.py).
 smb2_ftruncate() works on a handle the caller opened and is unchanged.
 
 The script is BSD-3-Clause; the code it adds to libsmb2 is distributed

@@ -260,20 +260,22 @@ Every patch is a Python script with a docstring that says why it exists. It find
 | `patch_cancel_message_id.py` | shared | gives the CANCEL of an asynchronous request that request's MessageId, which AES-GMAC signs with |
 | `patch_cipher_order.py` | shared | offers AES-128-GCM ahead of AES-256-GCM on SMB 3.1.1, for a server that takes the client's first cipher |
 | `patch_compound_skip_element.py` | shared | skips only its own element when a reply inside a compound has no request or is an interim one, so the rest of the chain is delivered |
+| `patch_directory_share_delete.py` | shared | opens a directory for a listing or a watch sharing delete, as Windows does, so it does not stop others renaming or deleting it, or ksmbd renaming its entries |
+| `patch_echo_sessionless.py` | shared | sends ECHO outside the session, unsigned and in the clear, as Samba and the Linux client do, which ksmbd before Linux 7.2 can answer |
 | `patch_file_compound.py` | shared | adds `smb2_read_file()` and `smb2_write_file()`, which read or write a small file in one round trip: CREATE, READ or WRITE, and CLOSE in one compound |
 | `patch_guest_tree_connect.py` | shared | leaves the TREE_CONNECT of a guest or null session unsigned on SMB 3.1.1, where the session has no key and a server that maps unknown users to guest refused the share |
+| `patch_ksmbd_error_signature.py` | shared | accepts the signature ksmbd puts on a READ or TREE_CONNECT error over the wrong bytes once it verifies over those bytes, so the status reaches the caller; nothing is accepted unsigned |
 | `patch_nterror_reporting.py` | shared | records the NT status of a timeout |
 | `patch_open_share_delete.py` | shared | adds `smb2_open2()`, whose `SMB2_OPEN_SHARE_DELETE` lets one open share delete, for the temporary files `dart_smb2` writes and renames into place: a handle the server keeps for a connection that died no longer blocks their rename or removal |
 | `patch_opendir_compound.py` | shared | sends the CREATE of `opendir` with two QUERY_DIRECTORY in one compound, so a small directory lists in two round trips instead of four |
-| `patch_reply_stall_timeout.py` | shared | times out a reply that stops arriving after its header, during the connect too, and closes the connection; a reply that keeps arriving is not cut |
+| `patch_remove_disposition.py` | shared | removes with FileDispositionInformation, as Windows does: `rmdir` fails on a directory that is not empty, and `unlink` on a directory or a link to one (see below), on ksmbd too |
 | `patch_rename_replace.py` | shared | adds `smb2_rename2()`, whose `SMB2_RENAME_REPLACE_IF_EXISTS` replaces an existing file in one step, behind `dart_smb2`'s `rename(..., overwrite: true)` |
+| `patch_reply_stall_timeout.py` | shared | times out a reply that stops arriving after its header, during the connect too, and closes the connection; a reply that keeps arriving is not cut |
 | `patch_scripts_release.py` | shared | adds `smb2_scripts_release()`, which returns the release the library was built as (`LIBSMB2_RELEASE`, e.g. `"r17"`), so `dart_smb2` refuses a libsmb2 of another release or of upstream |
-| `patch_rmdir_disposition.py` | shared | makes `rmdir` fail on a directory that is not empty |
 | `patch_seal_gcm_no_copy.py` | shared | seals a request with AES-GCM straight from its buffers, without zeroing and copying it first, and frees the sealed copy once it is sent |
 | `patch_session_setup_signed.py` | shared | requires a signed final session setup reply on SMB 3.1.1 for a session that is not guest or null, and compares signatures in constant time |
 | `patch_signing_gmac.py` | shared | signs with AES-GMAC on SMB 3.1.1 when the server offers it, instead of AES-CMAC |
 | `patch_truncate_non_directory.py` | shared | makes `truncate` fail on a directory |
-| `patch_unlink_non_directory.py` | shared | makes `unlink` fail on a directory, and so on a link to one (see below) |
 | `patch_unlink_mkdir_status.py` | shared | makes `unlink` and `mkdir` record the NT status of a CLOSE that fails after their CREATE succeeded |
 | `patch_utimes.py` | shared | adds `smb2_utimes()`, behind `dart_smb2`'s `setFileTimes` |
 | `patch_wait_abort.py` | shared | completes every queued request when the wait of a sync call fails, so `smb2_destroy_context()` no longer runs callbacks on data freed long before, and fails a call on a closed connection at once |
