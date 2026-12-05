@@ -675,7 +675,7 @@ shareenum_trailing_data	clean-error
 shareenum_two_frags_mixed_byte_order	clean-error
 shareenum_two_frags_ok	accepted
 shareenum_two_frags_second_len_short	clean-error
-shareenum_empty_output	clean-error
+shareenum_empty_output	MEMORY	upstream: smb2-share-enum.c walks rbuf + 0 while rbuf is still NULL (UBSan before clang 23)
 shareenum_overflow_then_read_ok	accepted
 shareenum_overflow_then_read_nothing	clean-error
 shareenum_overflow_then_read_garbage	clean-error
