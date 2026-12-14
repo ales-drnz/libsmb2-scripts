@@ -12,6 +12,7 @@
 - `build_libsmb2_tizen.sh` builds the armv7l TVs and the x86_64 emulator with clang 18, in the new `tizen` Docker stage.
 - `scripts/tizen/tizen_sysroot.py` unpacks Tizen 6.0's glibc 2.30, libgcc and kernel headers, every package checked against its SHA-256.
 - The `tizen-device` job starts `device_smoke` through the loader of Tizen's glibc 2.30, with armv7l under qemu-arm.
+- `build_libsmb2_tizen.sh` refuses a compiler that calls with hard floats, which the linked library's ARM attributes cannot reveal.
 
 ### tvOS
 **Added**

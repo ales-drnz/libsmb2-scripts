@@ -239,6 +239,7 @@ jobs:
       - name: Load the tvOS library in the simulator
         if: matrix.name == 'tvOS'
         run: |
+          set -o pipefail
           source scripts/shared/_versions.sh
           bash scripts/export_sources.sh >/dev/null
           work="$(mktemp -d)"
@@ -255,6 +256,8 @@ jobs:
           test -n "$runtime" || { echo "::error::no tvOS simulator runtime on this image"; exit 1; }
           udid="$(xcrun simctl create smb2-tv com.apple.CoreSimulator.SimDeviceType.Apple-TV-4K-3rd-generation-4K "$runtime")"
           xcrun simctl boot "$udid"
+          # boot can return while the device is still booting.
+          xcrun simctl bootstatus "$udid" -b
           xcrun simctl spawn "$udid" "$work/device_smoke" "$lib" "$LIBSMB2_RELEASE" | tee "$work/out.log"
           xcrun simctl delete "$udid" || true
           grep -qx 'SMB2_DEVICE PASS' "$work/out.log"

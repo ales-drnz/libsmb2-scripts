@@ -82,14 +82,14 @@ for part in "${want[@]}"; do
     native)
       # The native SDK without what a build of libsmb2 never runs (lldb,
       # clangd, the tidy tools, the docs): llvm/bin is 1 GB.
-      unzip -q "$work/$OHOS_NATIVE_ZIP" -d "$dest" \
+      unzip -q -o "$work/$OHOS_NATIVE_ZIP" -d "$dest" \
         -x 'native/llvm/bin/lldb*' 'native/llvm/bin/clangd' 'native/llvm/bin/clang-tidy' \
            'native/llvm/lib/liblldb*' 'native/docs/*'
       "$dest/native/llvm/bin/clang" --version | head -1
       lock="$OHOS_SDK_URL $OHOS_NATIVE_SHA256 $OHOS_NATIVE_ZIP"
       ;;
     toolchains)
-      unzip -q "$work/$OHOS_TOOLCHAINS_ZIP" -d "$dest"
+      unzip -q -o "$work/$OHOS_TOOLCHAINS_ZIP" -d "$dest"
       LD_LIBRARY_PATH="$dest/toolchains" "$dest/toolchains/hdc" -v
       lock="$OHOS_SDK_URL $OHOS_TOOLCHAINS_SHA256 $OHOS_TOOLCHAINS_ZIP"
       ;;

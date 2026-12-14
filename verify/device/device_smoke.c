@@ -122,6 +122,7 @@ static void fill(uint8_t *b, uint32_t n, uint32_t seed)
 static void session(const char *host, const char *share, int seal, const char *dir)
 {
         const char *mode = seal ? "sealed" : "signed";
+        int failures_before = failures;
         struct smb2_context *smb2 = p_init();
         uint8_t *want = malloc(SIZE), *got = malloc(SIZE);
         char file[256];
@@ -192,7 +193,7 @@ cleanup:
         if (p_unlink(smb2, file) < 0) FAIL("%s: unlink: %s", mode, p_get_error(smb2));
         if (p_rmdir(smb2, dir) < 0) FAIL("%s: rmdir: %s", mode, p_get_error(smb2));
         p_disconnect_share(smb2);
-        if (!failures) printf("OK   %s SMB 3.1.1: 1 MiB written, read back and listed\n", mode);
+        if (failures == failures_before) printf("OK   %s SMB 3.1.1: 1 MiB written, read back and listed\n", mode);
 out:
         p_destroy(smb2);
         free(want);

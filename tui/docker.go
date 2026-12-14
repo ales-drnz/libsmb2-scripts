@@ -11,7 +11,7 @@ import (
 
 // dockerStages are the docker/Dockerfile stages the orchestrator builds, one
 // image each.
-var dockerStages = []string{"linux", "windows", "verify"}
+var dockerStages = []string{"linux", "windows", "tizen", "verify"}
 
 // imageStatus is one stage image as `docker images` reports it.
 type imageStatus struct {

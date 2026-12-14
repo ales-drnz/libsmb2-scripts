@@ -13,6 +13,7 @@ sources/
 # fresh build.
 scripts/build-macos/
 scripts/build-ios/
+scripts/build-tvos/
 scripts/build-linux/
 scripts/build-windows/
 scripts/build-android/

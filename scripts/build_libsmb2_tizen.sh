@@ -99,6 +99,13 @@ build_arch() {
   echo "  Sysroot $arch..."
   python3 -I -B "$SCRIPT_DIR/tizen/tizen_sysroot.py" "$arch" "$sysroot" >/dev/null
   local cc=("$CLANG" "--target=$target" "--sysroot=$sysroot" "${abi[@]}")
+  # The TVs call with softfp. verify_binaries.sh cannot see it in the
+  # library, whose .ARM.attributes lld takes from the sysroot's start
+  # files, so the compiler proves it here.
+  if [[ "$arch" == armv7l ]] && "${cc[@]}" -dM -E - </dev/null | grep -q __ARM_PCS_VFP; then
+    echo "ERROR: $target compiles with the hard-float calling convention, not softfp" >&2
+    exit 1
+  fi
 
   local build="$BUILD_DIR/$arch"
   rm -rf "$build"

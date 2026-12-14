@@ -124,7 +124,11 @@ def unpack_cpio(data, root):
         off = (off + filesize + 3) // 4 * 4
         if name == 'TRAILER!!!':
             return
-        path = root / name.lstrip('./')
+        # A leading ./ or /, and nothing that climbs out of the sysroot.
+        rel = name.removeprefix('./').lstrip('/')
+        if not rel or '..' in Path(rel).parts:
+            raise SystemExit(f'unsafe path in the package: {name!r}')
+        path = root / rel
         kind = mode & 0o170000
         if kind == 0o040000:
             path.mkdir(parents=True, exist_ok=True)
