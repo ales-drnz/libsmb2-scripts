@@ -1,4 +1,4 @@
-## [0.5.3] - unreleased
+## [0.5.3] - 14-12-2026
 
 ### All platforms
 **Changed**
