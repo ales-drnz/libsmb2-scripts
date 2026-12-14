@@ -39,7 +39,7 @@
 # packages (certificates, curl, make, perl, python3, xz) are not part of the
 # compiler toolchain and stay unpinned: noble's archive drops a version as
 # soon as it is superseded, so a pin there would break the build at the next
-# update.
+# update; the same goes for the tizen stage's packages other than LLVM.
 #
 # The orchestrator tags each image with a hash of this file and rebuilds it
 # when the file changes. The Android NDK is not here:
@@ -108,6 +108,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       lld-18=1:18.1.3-1ubuntu1 \
       llvm-18=1:18.1.3-1ubuntu1 \
       ca-certificates \
+      curl \
       make \
       perl \
       python3 \
