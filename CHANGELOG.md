@@ -3,21 +3,25 @@
 ### All platforms
 **Changed**
 - The libraries are `libsmb2-r17`, built from upstream master of 05-12-2026, which carries the listing length, the half-written timeout and the UTF-16 reads sent from here.
-- `patch_query_directory_length.py`, `patch_timeout_partial_write.py` and `patch_unicode_unaligned.py` are gone: upstream merged them as they were.
+- `patch_query_directory_length.py`, `patch_timeout_partial_write.py` and `patch_unicode_unaligned.py` are gone, because upstream merged all three of them as they were.
 - `smb2_init_context()` fails when the system has no random source ready, instead of falling back to a weak generator.
 - A failure that upstream reports only as `STATUS_FILE_IS_A_DIRECTORY` now gives the errno `EISDIR` instead of `EPERM`.
-- `verify/exports.txt` lists `smb2_set_random_provider`, which upstream now exports.
-- `verify/hostile/hostile_server.py` says its 3.1.1 sessions are guest, since nothing it sends is signed.
+- `verify/exports.txt` lists `smb2_set_random_provider`, the function upstream now exports so a caller can replace its random source.
+- `verify/hostile/hostile_server.py` says its SMB 3.1.1 sessions are guest, since nothing it sends back is ever signed.
 - `smb2_read_file()` keeps a compound read under the server's `MaxTransactSize`, past which ksmbd drops the CLOSE reply, and refuses it with `E2BIG`.
-- `patch_rmdir_disposition.py` is now `patch_remove_disposition.py` and removes files too, taking over `patch_unlink_non_directory.py`: `unlink` sends CREATE, SET_INFO and CLOSE like Windows' `DeleteFile`, so ksmbd no longer deletes a directory; on ksmbd, a symbolic link the open refuses is removed with delete on close.
-- `patch_guest_tree_connect.py`: a logon with a password that comes back guest or null fails with `EACCES`, as on Windows, since that unsigned flag could be forged to turn signing off.
+- `patch_rmdir_disposition.py` is now `patch_remove_disposition.py` and also takes over `patch_unlink_non_directory.py`, so files are removed by disposition too.
+- `unlink` sends CREATE, SET_INFO and CLOSE like Windows' `DeleteFile`, so ksmbd no longer deletes a directory that `unlink` is given.
+- On ksmbd a symbolic link that the plain open refuses is removed with delete on close, the only open ksmbd allows on one.
+- `patch_guest_tree_connect.py`: a logon with a password or Kerberos that comes back guest fails with `EACCES`, since a forged flag turns signing off.
 
 **Added**
 - `patch_alloc_align.py`: the decoded replies are aligned as `malloc()` gives them, where on 32-bit targets their `uint64_t` fields sat 4 bytes off, a SIGBUS on ARMv7.
-- `patch_compound_skip_element.py`: a reply with no request, or an interim one, inside a compound skips its own element only, so the rest of the chain is still delivered; a buffer that does not fit in the vectors is no longer freed twice.
-- `patch_session_setup_signed.py`: on SMB 3.1.1 the final session setup reply must be signed unless the session is guest or null, and signatures are compared in constant time.
+- `patch_compound_skip_element.py`: a reply with no request, or an interim one, inside a compound skips only its own element of the chain.
+- `patch_compound_skip_element.py`: a buffer that does not fit in the 256 input vectors is no longer freed a second time.
+- `patch_session_setup_signed.py`: on SMB 3.1.1 the final session setup reply must be signed unless the session is guest or null.
+- `patch_session_setup_signed.py`: signatures are compared in constant time, wherever in the 16 bytes of the signature they differ.
 - `patch_cipher_order.py`: AES-128-GCM is offered ahead of AES-256-GCM, cheaper with the same 128-bit session key, for servers that follow the client's order.
-- `patch_echo_sessionless.py`: ECHO is sent outside the session, unsigned and in the clear, as Samba and the Linux client send it, so ksmbd before Linux 7.3 answers it.
+- `patch_echo_sessionless.py`: ECHO goes outside the session, unsigned and in the clear as Samba and the Linux client send it, so old ksmbd answers.
 - `patch_ksmbd_error_signature.py`: the signature ksmbd puts on a READ or TREE_CONNECT error over the wrong bytes is accepted once it verifies over those bytes.
 - `patch_directory_share_delete.py`: a directory open for a listing or a watch shares delete, as on Windows, so ksmbd no longer refuses renames inside a watched directory.
 - `verify/hostile`: the case `ss_final_unsigned_311`, and the expected outcomes of the compound cases the skip changes.
@@ -26,7 +30,7 @@
 
 ### Windows
 **Changed**
-- `patch_windows_csprng.py` is gone: upstream draws from `BCryptGenRandom` itself, and fails rather than fall back to `rand()`.
+- `patch_windows_csprng.py` is gone: upstream draws from `BCryptGenRandom` itself, and fails rather than fall back to `random()`, which is `rand()` underneath.
 
 ## [0.5.2] - 30-11-2026
 

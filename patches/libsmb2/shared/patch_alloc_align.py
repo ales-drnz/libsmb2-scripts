@@ -15,10 +15,11 @@ SIGBUS. It was reported on Aurora OS, built with its own toolchain; a
 64-bit target has an 8-byte header and is not affected, which is why the
 UBSan alignment checks on x86_64 never saw it.
 
-The pointer of each header now shares a union with a long double, a
-uint64_t and a pointer, so the header is as large and as aligned as the
-most aligned of them, and the memory after it keeps the alignment that
-calloc() gave.
+The pointer of each header now shares a union with a max_align_t, the
+type whose alignment malloc() guarantees, so the header is a multiple of
+that alignment and the memory after it keeps the alignment calloc()
+gave. The header takes 16 bytes on 32-bit targets and 32 on 64-bit ones,
+where it took 4 and 8.
 
 The script is BSD-3-Clause; the code it adds to libsmb2 is distributed
 under libsmb2's LGPL-2.1-or-later.
@@ -36,15 +37,13 @@ p.replace(
     "lib/alloc.c",
     "struct smb2_alloc_entry {\n"
     "        struct smb2_alloc_entry *next;\n",
-    "/* dart_smb2: each header is padded to the most aligned of these types,\n"
-    " * so the memory after it is aligned as calloc() gave it (see\n"
+    "/* dart_smb2: each header is padded to the alignment of max_align_t, so\n"
+    " * the memory after it is aligned as calloc() gave it (see\n"
     " * patch_alloc_align.py). */\n"
     "struct smb2_alloc_entry {\n"
     "        union {\n"
     "                struct smb2_alloc_entry *next;\n"
-    "                long double align_ld;\n"
-    "                uint64_t align_u64;\n"
-    "                void *align_ptr;\n"
+    "                max_align_t align;\n"
     "        };\n",
 )
 p.replace(
@@ -56,9 +55,7 @@ p.replace(
     "struct smb2_alloc_header {\n"
     "        union {\n"
     "                struct smb2_alloc_entry *mem;\n"
-    "                long double align_ld;\n"
-    "                uint64_t align_u64;\n"
-    "                void *align_ptr;\n"
+    "                max_align_t align;\n"
     "        };\n"
     "        char buf[0];\n"
     "};\n",
