@@ -427,9 +427,11 @@ if asset libsmb2_tvos.xcframework.zip; then
   check_slice "tvos-arm64" "$xc/tvos-arm64/libsmb2.framework/libsmb2" "arm64 " 13.0 13.0
   check_slice "tvos-simulator" "$xc/tvos-arm64_x86_64-simulator/libsmb2.framework/libsmb2" "arm64 x86_64 " 13.0 14.0
   for slice in tvos-arm64 tvos-arm64_x86_64-simulator; do
-    platform="$(llvm-objdump -macho -private-headers -arch=arm64 "$xc/$slice/libsmb2.framework/libsmb2" | awk '/LC_BUILD_VERSION/ {on = 1} on && /platform/ {print $2; exit}')"
+    # llvm-objdump names the platform in upper case on macOS and in lower
+    # case on Linux, or gives its number.
+    platform="$(llvm-objdump -macho -private-headers -arch=arm64 "$xc/$slice/libsmb2.framework/libsmb2" | awk '/LC_BUILD_VERSION/ {on = 1} on && /platform/ {print tolower($2); exit}')"
     case "$slice:$platform" in
-      tvos-arm64:TVOS|tvos-arm64:3|tvos-arm64_x86_64-simulator:TVOSSIMULATOR|tvos-arm64_x86_64-simulator:8) ok "$slice: platform $platform" ;;
+      tvos-arm64:tvos|tvos-arm64:3|tvos-arm64_x86_64-simulator:tvossimulator|tvos-arm64_x86_64-simulator:8) ok "$slice: platform $platform" ;;
       *) fail "$slice: platform ${platform:-unknown}, not tvOS" ;;
     esac
   done
