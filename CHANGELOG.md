@@ -25,7 +25,10 @@
 - The orchestrator has tvOS, OHOS and Tizen columns; OHOS runs in the Linux image, which now carries `unzip` for the SDK.
 
 **Changed**
-- The libraries are `libsmb2-r18`, built from the same upstream commit, patches and OpenSSL as `libsmb2-r17`.
+- The libraries are `libsmb2-r18`, built from upstream master of 14-12-2026, which carries the aligned allocations and the compound skip sent from here.
+- `patch_alloc_align.py` and `patch_compound_skip_element.py` are gone, because upstream merged both of them with the same effect.
+- `patch_echo_sessionless.py` anchors on `smb2_read_data()` as upstream now declares it, without the `has_xfrmhdr` argument.
+- `verify/hostile/regressions.tsv` keeps the compound skip cases, now under upstream 6923153 instead of the removed patch.
 
 ## [0.5.3] - 14-12-2026
 

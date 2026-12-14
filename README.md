@@ -265,10 +265,8 @@ Every patch is a Python script with a docstring that says why it exists. It find
 
 | Patch | Scope | What it does |
 | :--- | :--- | :--- |
-| `patch_alloc_align.py` | shared | pads the header of the memory libsmb2 allocates for decoded replies, so on 32-bit targets their `uint64_t` fields are 8-byte aligned, as malloc() gives them |
 | `patch_cancel_message_id.py` | shared | gives the CANCEL of an asynchronous request that request's MessageId, which AES-GMAC signs with |
 | `patch_cipher_order.py` | shared | offers AES-128-GCM ahead of AES-256-GCM on SMB 3.1.1, for a server that takes the client's first cipher |
-| `patch_compound_skip_element.py` | shared | skips only its own element when a reply inside a compound has no request or is an interim one, so the rest of the chain is delivered |
 | `patch_directory_share_delete.py` | shared | opens a directory for a listing or a watch sharing delete, as Windows does, so it does not stop others renaming or deleting it, or ksmbd renaming its entries |
 | `patch_echo_sessionless.py` | shared | sends ECHO outside the session, unsigned and in the clear, as Samba and the Linux client do, which ksmbd before Linux 7.3 can answer |
 | `patch_file_compound.py` | shared | adds `smb2_read_file()` and `smb2_write_file()`, which read or write a small file in one round trip: CREATE, READ or WRITE, and CLOSE in one compound |

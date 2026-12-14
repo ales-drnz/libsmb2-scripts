@@ -9,14 +9,16 @@
 # it directly.
 
 # ── libsmb2 ──────────────────────────────────────────────────────────────────
-# Pinned to upstream master at 2026-12-05 (libsmb2-7.0.0-53-ge839cf0).
-# Since the previous pin (c7996bb) upstream took four of the local patches:
-# the QUERY_DIRECTORY length from what one reply may carry (39706d7), the
-# close of a connection whose pdu timed out half written (e839cf0), UTF-16
-# names read without an unaligned load (e732be8), and a system CSPRNG on
-# Windows through BCryptGenRandom (ce32473, which also makes
-# smb2_init_context() fail rather than fall back to random() when no
-# entropy is available). Those patches are gone.
+# Pinned to upstream master at 2026-12-14 (libsmb2-7.0.0-57-g6923153).
+# Since the previous pin (e839cf0) upstream took two more of the local
+# patches: the decoded replies aligned as calloc() returns them (76851db),
+# and a compound reply that skips one element, not the chain, without
+# freeing a receive buffer twice (c8d4f05, 6923153). Those patches are
+# gone. By e839cf0 it had already taken the QUERY_DIRECTORY length
+# (39706d7), the close of a connection whose pdu timed out half written
+# (e839cf0), UTF-16 names read without an unaligned load (e732be8) and a
+# system CSPRNG on Windows (ce32473, which also makes smb2_init_context()
+# fail rather than fall back to random() when no entropy is available).
 #
 # OpenSSL is on (HAVE_OPENSSL in config.h): libsmb2 signs and seals through
 # libcrypto, and offers AES-128-GCM and AES-256-GCM ahead of AES-128-CCM on
@@ -32,16 +34,16 @@
 # On bump: update LIBSMB2_COMMIT + LIBSMB2_TARBALL_SHA256 (sha256sum of the
 # GitHub codeload tarball), re-run every patch (they fail loudly if an anchor
 # drifted), and rebuild all platforms.
-export LIBSMB2_COMMIT="${LIBSMB2_COMMIT:-e839cf013fdb4ddd592cb6f911ed088029bd66bb}"
-export LIBSMB2_TARBALL_SHA256="${LIBSMB2_TARBALL_SHA256:-12f223321c92a42dccf27b2b5a3f5c8da9ac47501f8865990e71f5ecc3b8bda8}"
+export LIBSMB2_COMMIT="${LIBSMB2_COMMIT:-6923153c5ee8feb054649b1dbd02d5d70c24e33b}"
+export LIBSMB2_TARBALL_SHA256="${LIBSMB2_TARBALL_SHA256:-4850545d208e72f2d53df5b53ecb12ce1cdeedc17570535435bda3124619b5d3}"
 
 # Human-readable marker of what the commit is (informational only —
 # the commit hash above is what the build actually uses).
-export LIBSMB2_VERSION="${LIBSMB2_VERSION:-7.0.0+git20261205.e839cf0}"
+export LIBSMB2_VERSION="${LIBSMB2_VERSION:-7.0.0+git20261214.6923153}"
 
 # Numeric form for Apple bundle versions (CFBundleShortVersionString):
-# `git describe` of the pin is libsmb2-7.0.0-53-ge839cf0.
-export LIBSMB2_BUNDLE_VERSION="${LIBSMB2_BUNDLE_VERSION:-7.0.53}"
+# `git describe` of the pin is libsmb2-7.0.0-57-g6923153.
+export LIBSMB2_BUNDLE_VERSION="${LIBSMB2_BUNDLE_VERSION:-7.0.57}"
 
 # ── OpenSSL ──────────────────────────────────────────────────────────────────
 # libcrypto for libsmb2's signing and sealing (AES-128/256-GCM, AES-128-CCM,

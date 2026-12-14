@@ -60,7 +60,7 @@ p.replace(
 # The reply to it: no session, so neither signature nor sealing applies.
 p.replace(
     "lib/socket.c",
-    "static int smb2_read_data(struct smb2_context *smb2, read_func func,\n",
+    "static int smb2_read_data(struct smb2_context *smb2, read_func func",
     "/* Whether the PDU just decoded is the reply to an ECHO the client sent\n"
     " * outside the session (see smb2_cmd_echo_async()): no session means no\n"
     " * Session.SigningRequired nor Session.EncryptData to apply to it\n"
@@ -82,7 +82,7 @@ p.replace(
     "                req->header.session_id == 0;\n"
     "}\n"
     "\n"
-    "static int smb2_read_data(struct smb2_context *smb2, read_func func,\n",
+    "static int smb2_read_data(struct smb2_context *smb2, read_func func",
 )
 
 # The unencrypted check needs the header: move it after the decode.
