@@ -188,6 +188,9 @@ jobs:
           - name: iOS
             script: scripts/build_libsmb2_ios.sh
             output: release_builds/libsmb2_ios.xcframework.zip
+          - name: tvOS
+            script: scripts/build_libsmb2_tvos.sh
+            output: release_builds/libsmb2_tvos.xcframework.zip
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Check the pinned Xcode
@@ -210,6 +213,31 @@ jobs:
           test -f "$lib" || { echo "::error::no macOS library in the xcframework"; exit 1; }
           cc -O0 verify/dlopen_test.c -o "$work/dlopen_test"
           "$work/dlopen_test" "$lib" verify/symbols.txt "$LIBSMB2_RELEASE"
+      # The simulator slice in an Apple TV simulator of the image's newest
+      # tvOS: device_smoke loads it, checks the release and creates a
+      # context.
+      - name: Load the tvOS library in the simulator
+        if: matrix.name == 'tvOS'
+        run: |
+          source scripts/shared/_versions.sh
+          bash scripts/export_sources.sh >/dev/null
+          work="$(mktemp -d)"
+          unzip -q "${{ matrix.output }}" -d "$work"
+          lib="$work/libsmb2.xcframework/tvos-arm64_x86_64-simulator/libsmb2.framework/libsmb2"
+          test -f "$lib" || { echo "::error::no simulator slice in the xcframework"; exit 1; }
+          xcrun -sdk appletvsimulator clang -target arm64-apple-tvos13.0-simulator \
+            -Isources/libsmb2-src/include -O2 -Wall -Wextra -Werror \
+            verify/device/device_smoke.c -o "$work/device_smoke"
+          runtime="$(xcrun simctl list runtimes -j | python3 -I -c '
+          import json, sys
+          r = [x for x in json.load(sys.stdin)["runtimes"] if x["platform"] == "tvOS" and x["isAvailable"]]
+          print(r[-1]["identifier"] if r else "")')"
+          test -n "$runtime" || { echo "::error::no tvOS simulator runtime on this image"; exit 1; }
+          udid="$(xcrun simctl create smb2-tv com.apple.CoreSimulator.SimDeviceType.Apple-TV-4K-3rd-generation-4K "$runtime")"
+          xcrun simctl boot "$udid"
+          xcrun simctl spawn "$udid" "$work/device_smoke" "$lib" "$LIBSMB2_RELEASE" | tee "$work/out.log"
+          xcrun simctl delete "$udid" || true
+          grep -qx 'SMB2_DEVICE PASS' "$work/out.log"
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: ${{ matrix.name }}

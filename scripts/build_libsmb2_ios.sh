@@ -10,13 +10,17 @@
 # and the simulator (arm64 + x86_64), wrapped in one xcframework, with the
 # pinned OpenSSL's libcrypto built for each slice (ios64-xcrun,
 # iossimulator-arm64-xcrun, iossimulator-x86_64-xcrun) and linked in
-# statically.
+# statically. With APPLE_OS=tvos (build_libsmb2_tvos.sh) the same for tvOS:
+# the Apple TV (arm64) and its simulator (arm64 + x86_64). OpenSSL has no
+# tvOS target; its iOS ones add only -arch and the compiler, and the tvOS
+# triple and SDK passed to Configure take the place of iOS's.
 #
-# Output: release_builds/libsmb2_ios.xcframework.zip, with licenses/libsmb2/
-#         and licenses/openssl/ beside the xcframework
+# Output: release_builds/libsmb2_<ios|tvos>.xcframework.zip, with
+#         licenses/libsmb2/ and licenses/openssl/ beside the xcframework
 #
-# Target: iOS 13.0+ (Flutter's floor). Needs macOS with Xcode, and perl and
-# make (both come with the command line tools) for OpenSSL's Configure.
+# Target: iOS 13.0+ (Flutter's floor), tvOS 13.0+. Needs macOS with Xcode,
+# and perl and make (both come with the command line tools) for OpenSSL's
+# Configure.
 #
 # The dylibs link with -Wl,-x, which drops the local symbols as strip -x
 # does (the exported API stays); the linker signs after it, so the
@@ -25,7 +29,8 @@
 # Usage (from the repo root): scripts/build_libsmb2_ios.sh
 #
 # Options (environment variables):
-#   DEPLOYMENT_TARGET=13.0  Minimum iOS version
+#   APPLE_OS=ios|tvos       Platform (default: ios)
+#   DEPLOYMENT_TARGET=13.0  Minimum iOS or tvOS version
 #   JOBS=N                  Parallel compile jobs (default: all cores)
 #   KEEP_BUILD=1            Do not delete the intermediate build directory
 #   FORCE_DOWNLOAD=1        Redownload the libsmb2 and OpenSSL tarballs even if cached
@@ -37,7 +42,18 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/shared/_helpers.sh"
 source "$SCRIPT_DIR/shared/_versions.sh"
 OUTPUT_DIR="$LIBSMB2_SCRIPTS_ROOT/release_builds"
-BUILD_DIR="${BUILD_DIR:-$SCRIPT_DIR/build-ios}"
+APPLE_OS="${APPLE_OS:-ios}"
+# The SDKs, the OS of the target triple and the platform names of each slice.
+case "$APPLE_OS" in
+  ios)
+    DEVICE_SDK=iphoneos; SIM_SDK=iphonesimulator; TRIPLE_OS=ios
+    DEVICE_PLATFORM=iPhoneOS; SIM_PLATFORM=iPhoneSimulator; OS_LABEL=iOS ;;
+  tvos)
+    DEVICE_SDK=appletvos; SIM_SDK=appletvsimulator; TRIPLE_OS=tvos
+    DEVICE_PLATFORM=AppleTVOS; SIM_PLATFORM=AppleTVSimulator; OS_LABEL=tvOS ;;
+  *) echo "error: APPLE_OS is ios or tvos, not $APPLE_OS" >&2; exit 1 ;;
+esac
+BUILD_DIR="${BUILD_DIR:-$SCRIPT_DIR/build-$APPLE_OS}"
 DEPLOYMENT_TARGET="${DEPLOYMENT_TARGET:-13.0}"
 
 echo "=== libsmb2: preparing sources ==="
@@ -48,21 +64,21 @@ prepare_openssl_sources "$BUILD_DIR"
 libsmb2_sources
 write_export_lists "$BUILD_DIR"
 
-echo "=== libsmb2: building libsmb2.xcframework for iOS ==="
+echo "=== libsmb2: building libsmb2.xcframework for $OS_LABEL ==="
 echo "    Sources: ${#SOURCES[@]} files"
 
-# OpenSSL's Configure target for each slice.
+# OpenSSL's Configure target for each slice; tvOS takes iOS's.
 openssl_target() {
   case "$1:$2" in
-    iphoneos:arm64)         echo "ios64-xcrun" ;;
-    iphonesimulator:arm64)  echo "iossimulator-arm64-xcrun" ;;
-    iphonesimulator:x86_64) echo "iossimulator-x86_64-xcrun" ;;
+    device:arm64)       echo "ios64-xcrun" ;;
+    simulator:arm64)    echo "iossimulator-arm64-xcrun" ;;
+    simulator:x86_64)   echo "iossimulator-x86_64-xcrun" ;;
   esac
 }
 
 # build_framework <label> <sdk> <triple suffix> <arch...>
 # Compiles and links one dylib per arch, lipos them, and wraps the result in
-# a flat iOS .framework bundle at $BUILD_DIR/<label>/libsmb2.framework.
+# a flat .framework bundle at $BUILD_DIR/<label>/libsmb2.framework.
 build_framework() {
   local label="$1" sdk="$2" suffix="$3"
   shift 3
@@ -73,13 +89,13 @@ build_framework() {
 
   for arch in "$@"; do
     local dir="$build/$arch"
-    local target="${arch}-apple-ios${DEPLOYMENT_TARGET}${suffix}"
+    local target="${arch}-apple-${TRIPLE_OS}${DEPLOYMENT_TARGET}${suffix}"
     rm -rf "$dir"
     # libcrypto with the same compiler, triple and SDK as libsmb2. The
     # triple goes in its --target= form: Configure would take a separate
     # word for its own target name.
     CC="xcrun clang" build_libcrypto "$BUILD_DIR/openssl-$label-$arch" \
-      "$(openssl_target "$sdk" "$arch")" --target="$target" -isysroot "$sdk_path"
+      "$(openssl_target "$label" "$arch")" --target="$target" -isysroot "$sdk_path"
 
     echo "  Compiling $label/$arch ($target)..."
     compile_objects "$dir" xcrun clang -- -target "$target" -isysroot "$sdk_path" \
@@ -108,8 +124,8 @@ build_framework() {
     cp "${dylibs[0]}" "$fw/libsmb2"
   fi
 
-  local platform="iPhoneOS"
-  [ "$sdk" = "iphonesimulator" ] && platform="iPhoneSimulator"
+  local platform="$DEVICE_PLATFORM"
+  [ "$label" = "simulator" ] && platform="$SIM_PLATFORM"
   cat > "$fw/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -130,8 +146,8 @@ build_framework() {
 PLIST
 }
 
-build_framework device    iphoneos        ""           arm64
-build_framework simulator iphonesimulator "-simulator" arm64 x86_64
+build_framework device    "$DEVICE_SDK" ""           arm64
+build_framework simulator "$SIM_SDK"    "-simulator" arm64 x86_64
 
 echo ""
 echo "  Creating xcframework..."
@@ -150,10 +166,10 @@ done
 
 echo ""
 echo "  Zipping xcframework..."
-zip_xcframework "$OUTPUT_DIR" libsmb2_ios.xcframework.zip
+zip_xcframework "$OUTPUT_DIR" "libsmb2_$APPLE_OS.xcframework.zip"
 
 echo ""
 echo "=== Done ==="
-echo "Output: $OUTPUT_DIR/libsmb2_ios.xcframework.zip ($(du -h "$OUTPUT_DIR/libsmb2_ios.xcframework.zip" | cut -f1))"
+echo "Output: $OUTPUT_DIR/libsmb2_$APPLE_OS.xcframework.zip ($(du -h "$OUTPUT_DIR/libsmb2_$APPLE_OS.xcframework.zip" | cut -f1))"
 
 if [ "${KEEP_BUILD:-0}" != "1" ]; then rm -rf "$BUILD_DIR"; fi
