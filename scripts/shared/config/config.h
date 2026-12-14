@@ -113,6 +113,40 @@
  * flags leave free will do; dart_smb2's Windows open flags use the same.
  */
 #define O_DIRECTORY 0x00200000
+#elif defined(__OHOS__)
+/*
+ * OpenHarmony and HarmonyOS: the OHOS clang of the native SDK defines
+ * __OHOS__, and the sysroot is musl. getrandom() and <sys/random.h> are in
+ * the libc of API 12, the floor build_libsmb2_ohos.sh holds the imports to.
+ */
+#define HAVE_ARPA_INET_H 1
+#define HAVE_FCNTL_H 1
+#define HAVE_GETRANDOM 1
+#define HAVE_SYS_RANDOM_H 1
+#define HAVE_DEV_URANDOM 1
+#define HAVE_INTTYPES_H 1
+#define HAVE_NETDB_H 1
+#define HAVE_NETINET_IN_H 1
+#define HAVE_NETINET_TCP_H 1
+#define HAVE_POLL_H 1
+#define HAVE_SOCKADDR_STORAGE 1
+#define HAVE_LINGER 1
+#define HAVE_STDINT_H 1
+#define HAVE_STDIO_H 1
+#define HAVE_STDLIB_H 1
+#define HAVE_STRING_H 1
+#define HAVE_STRINGS_H 1
+#define HAVE_SYS_IOCTL_H 1
+#define HAVE_SYS_POLL_H 1
+#define HAVE_SYS_SOCKET_H 1
+#define HAVE_SYS_STAT_H 1
+#define HAVE_SYS_TYPES_H 1
+#define HAVE_SYS_UIO_H 1
+#define HAVE_SYS_TIME_H 1
+#define HAVE_TIME_H 1
+#define HAVE_UNISTD_H 1
+#define HAVE_ERRNO_H 1
+#define STDC_HEADERS 1
 #else /* Linux (glibc — both docker cross toolchains) */
 #define HAVE_ARPA_INET_H 1
 #define HAVE_DLFCN_H 1
