@@ -108,7 +108,7 @@ func findAndroidNDK() bool {
 }
 
 // Available reports whether this target can run on the current host:
-//   - Apple targets (macOS / iOS) need macOS + Xcode.
+//   - Apple targets (macOS / iOS / tvOS) need macOS + Xcode.
 //   - Other native scripts are bash + Unix tools — fine on macOS / Linux /
 //     WSL, not on native Windows; Android also needs the pinned NDK.
 //   - Docker targets (Linux / Windows cross builds) only need Docker.
@@ -160,16 +160,20 @@ func allTargets() []Target {
 	const (
 		sMac     = "scripts/build_libsmb2_macos.sh"
 		sIOS     = "scripts/build_libsmb2_ios.sh"
+		sTVOS    = "scripts/build_libsmb2_tvos.sh"
+		sOHOS    = "scripts/build_libsmb2_ohos.sh"
 		sAndroid = "scripts/build_libsmb2_android.sh"
 		sLinux   = "scripts/build_libsmb2_linux.sh"
 		sWin     = "scripts/build_libsmb2_windows.sh"
 	)
 	return []Target{
-		// ── macOS / iOS (xcframeworks lipo into one artifact → single target) ──
+		// ── macOS / iOS / tvOS (xcframeworks lipo into one artifact → single target) ──
 		{Key: "macos", Label: "all (universal)", Group: "macOS", AppleOnly: true, InMenu: true, kind: kNative, script: sMac,
 			Desc: "arm64 + x86_64 universal xcframework"},
 		{Key: "ios", Label: "all (device+sim)", Group: "iOS", AppleOnly: true, InMenu: true, kind: kNative, script: sIOS,
 			Desc: "device arm64 + simulator arm64/x86_64 xcframework"},
+		{Key: "tvos", Label: "all (device+sim)", Group: "tvOS", AppleOnly: true, InMenu: true, kind: kNative, script: sTVOS,
+			Desc: "Apple TV arm64 + simulator arm64/x86_64 xcframework"},
 
 		// ── Android (native — NDK on the host) ──
 		{Key: "android-arm64-v8a", Label: "arm64-v8a", Group: "Android", InMenu: true, NeedsNDK: true, kind: kNative, script: sAndroid, env: []string{"ABIS=arm64-v8a"}},
@@ -177,6 +181,13 @@ func allTargets() []Target {
 		{Key: "android-x86_64", Label: "x86_64", Group: "Android", InMenu: true, NeedsNDK: true, kind: kNative, script: sAndroid, env: []string{"ABIS=x86_64"}},
 		{Key: "android", Label: "all", Group: "Android", InMenu: true, kind: kAggregate,
 			members: []string{"android-arm64-v8a", "android-armeabi-v7a", "android-x86_64"}},
+
+		// ── OHOS (Docker — any host: the Linux image, linux/amd64 because the
+		//    OpenHarmony SDK, which the script fetches, has x86_64 tools only) ──
+		{Key: "ohos-arm64-v8a", Label: "arm64-v8a", Group: "OHOS", InMenu: true, kind: kDocker, image: "linux", script: sOHOS, env: []string{"ABIS=arm64-v8a"}},
+		{Key: "ohos-x86_64", Label: "x86_64", Group: "OHOS", InMenu: true, kind: kDocker, image: "linux", script: sOHOS, env: []string{"ABIS=x86_64"}},
+		{Key: "ohos", Label: "all", Group: "OHOS", InMenu: true, kind: kAggregate,
+			members: []string{"ohos-arm64-v8a", "ohos-x86_64"}},
 
 		// ── Linux (Docker — any host; the ubuntu:20.04 stage keeps glibc 2.31) ──
 		{Key: "linux-x86_64", Label: "x86_64", Group: "Linux", InMenu: true, kind: kDocker, image: "linux", script: sLinux, env: []string{"ARCHS=x86_64"}},
@@ -206,7 +217,7 @@ func allTargets() []Target {
 		// ── Aggregates (CLI convenience) ──
 		{Key: "desktop-all", Label: "All desktop targets", Group: "Aggregate", InMenu: false, kind: kAggregate, members: []string{"linux", "windows"}},
 		{Key: "all", Label: "Everything + manifest", Group: "Aggregate", InMenu: false, kind: kAggregate,
-			members: []string{"macos", "ios", "android", "desktop-all", "manifest"}},
+			members: []string{"macos", "ios", "tvos", "android", "ohos", "desktop-all", "manifest"}},
 	}
 }
 

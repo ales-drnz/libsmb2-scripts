@@ -92,8 +92,8 @@ func TestExpandSkipsUnavailableAggregateMembers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantSkipped := []string{"macos: needs macOS + Xcode", "ios: needs macOS + Xcode",
-		"manifest: the release would be partial (run ./build manifest once all nine binaries are in release_builds/)"}
+	wantSkipped := []string{"macos: needs macOS + Xcode", "ios: needs macOS + Xcode", "tvos: needs macOS + Xcode",
+		"manifest: the release would be partial (run ./build manifest once all fourteen binaries are in release_builds/)"}
 	if len(skipped) != len(wantSkipped) {
 		t.Fatalf("skipped %q, want %q", skipped, wantSkipped)
 	}

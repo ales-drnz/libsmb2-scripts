@@ -10,7 +10,7 @@
 # `verify` stage of docker/Dockerfile (ubuntu:20.04 with binutils and LLVM),
 # locally through `./build verify` and in CI.
 #
-#   all       the nine release assets are present, and each exports every
+#   all       the fourteen release assets are present, and each exports every
 #             symbol in verify/symbols.txt, nothing outside
 #             verify/exports.txt (libsmb2's public API with the functions
 #             the patches add) and none of libcrypto's

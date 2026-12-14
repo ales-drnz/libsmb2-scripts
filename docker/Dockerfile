@@ -10,7 +10,10 @@
 #
 #   linux   : ubuntu:20.04, gcc + the aarch64 cross gcc, and perl + make for
 #             OpenSSL's Configure. glibc 2.31, so the libraries it links load
-#             on every distro since Ubuntu 20.04 and Debian 11.
+#             on every distro since Ubuntu 20.04 and Debian 11. Also the OHOS
+#             build: build_libsmb2_ohos.sh fetches the OpenHarmony SDK (its
+#             clang and musl sysroot) and unzips it, so the image holds no
+#             OHOS toolchain of its own.
 #   windows : ubuntu:24.04 + llvm-mingw (clang, lld, UCRT) for both x86_64 and
 #             arm64, and perl + make for OpenSSL. Nothing else on PATH
 #             provides a mingw compiler.
@@ -51,6 +54,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       make=4.2.1-1.2 \
       perl=5.30.0-9ubuntu0.5 \
       python3=3.8.2-0ubuntu2 \
+      unzip=6.0-25ubuntu1.2 \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /scripts
 

@@ -264,7 +264,7 @@ func (c *buildCtx) expand(keys []string) (out []Target, skipped []string, err er
 			}
 		}
 		out = kept
-		skipped = append(skipped, "manifest: the release would be partial (run ./build manifest once all nine binaries are in release_builds/)")
+		skipped = append(skipped, "manifest: the release would be partial (run ./build manifest once all fourteen binaries are in release_builds/)")
 	}
 
 	var images []Target

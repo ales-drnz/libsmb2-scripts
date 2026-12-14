@@ -35,7 +35,7 @@
 # licence texts stay out of `assets`, which lists the binaries only, as dart_smb2's
 # tool/update_libsmb2.sh and bindings_drift.dart expect.
 #
-# It fails unless release_builds/ holds exactly the nine release assets, so
+# It fails unless release_builds/ holds exactly the fourteen release assets, so
 # a partial build (or a stale binary left from an earlier one) never gets a
 # manifest that looks complete. ALLOW_PARTIAL=1 writes one for whatever
 # subset is there, with a warning; an unexpected libsmb2_* file is always an
@@ -73,7 +73,7 @@ import hashlib, json, os, pathlib, sys
 root = pathlib.Path(os.environ["ROOT"])
 release_dir = pathlib.Path(os.environ["RELEASE_DIR"])
 
-# The nine release assets (verify_binaries.sh checks the same set).
+# The fourteen release assets (verify_binaries.sh checks the same set).
 EXPECTED = [
     "libsmb2_android-arm64-v8a.so",
     "libsmb2_android-armeabi-v7a.so",
@@ -82,6 +82,11 @@ EXPECTED = [
     "libsmb2_linux-aarch64.so",
     "libsmb2_linux-x86_64.so",
     "libsmb2_macos.xcframework.zip",
+    "libsmb2_ohos-arm64-v8a.so",
+    "libsmb2_ohos-x86_64.so",
+    "libsmb2_tizen-armv7l.so",
+    "libsmb2_tizen-x86_64.so",
+    "libsmb2_tvos.xcframework.zip",
     "libsmb2_windows-arm64.dll",
     "libsmb2_windows-x86_64.dll",
 ]
@@ -111,7 +116,7 @@ if missing:
         refuse(
             f"{len(found)} of the {len(EXPECTED)} release assets in {release_dir}; "
             f"missing: {', '.join(missing)}.\n"
-            "Build them (CI builds all nine), or set ALLOW_PARTIAL=1 for a "
+            "Build them (CI builds all fourteen), or set ALLOW_PARTIAL=1 for a "
             "manifest of this subset only."
         )
     bar = "!" * 72

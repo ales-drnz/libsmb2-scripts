@@ -13,8 +13,8 @@ type selColumn struct {
 
 // selBands lays the OS sections out as bands of side-by-side columns:
 //
-//	band 0: macOS · iOS
-//	band 1: Windows · Linux · Android
+//	band 0: macOS · iOS · tvOS
+//	band 1: Windows · Linux · Android · OHOS
 //	band 2: Tools
 func (m *model) selBands() [][]selColumn {
 	col := func(g string) selColumn {
@@ -27,8 +27,8 @@ func (m *model) selBands() [][]selColumn {
 		return selColumn{g, idx}
 	}
 	return [][]selColumn{
-		{col("macOS"), col("iOS")},
-		{col("Windows"), col("Linux"), col("Android")},
+		{col("macOS"), col("iOS"), col("tvOS")},
+		{col("Windows"), col("Linux"), col("Android"), col("OHOS")},
 		{col("Tools")},
 	}
 }
@@ -73,6 +73,8 @@ func groupAllKey(group string) string {
 	switch group {
 	case "Android":
 		return "android"
+	case "OHOS":
+		return "ohos"
 	case "Linux":
 		return "linux"
 	case "Windows":
@@ -89,6 +91,8 @@ func groupPrimaryKey(group string) string {
 		return "macos"
 	case "iOS":
 		return "ios"
+	case "tvOS":
+		return "tvos"
 	}
 	return groupAllKey(group)
 }
