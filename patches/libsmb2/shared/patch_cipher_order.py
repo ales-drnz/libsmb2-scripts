@@ -6,10 +6,9 @@
 
 The client listed AES-256-GCM first in its encryption capabilities. A
 server that takes the client's first supported cipher, as ksmbd does,
-then sealed every pdu with AES-256-GCM, which costs 8-10% more CPU
-than AES-128-GCM with AES instructions and about 30% more without them.
-It buys no strength here: the keys come from an NTLMSSP session key of
-128 bits. Samba and Windows pick by their own order, AES-128-GCM first by
+then sealed every pdu with AES-256-GCM, which costs more CPU than
+AES-128-GCM, above all without AES instructions. With NTLMSSP it buys no
+strength: the session key the keys come from has 128 bits. Samba and Windows pick by their own order, AES-128-GCM first by
 default, so nothing changes with them.
 
 AES-128-GCM now comes first; AES-256-GCM is still offered, for a server

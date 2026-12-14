@@ -19,9 +19,12 @@ goes on and the rest of the pdu otherwise, and go on with the next header
 of the chain when there is one, as a reply that was processed does. A
 reply that is not part of a compound is skipped as before.
 
-A long enough chain of such elements now fills the input vectors, and
-smb2_add_iovector() frees the buffer it could not add: the three places
-that skip data freed it a second time. They no longer do.
+smb2_add_iovector() frees the buffer it could not add, and seven places
+freed it a second time: the three that skip data, and the four that read
+the fixed part, the variable part and their padding. A skipped element
+adds two vectors and the chain now goes on, so a frame of 127 replies no
+request waits for filled the 256 vectors and made the reply after them
+free its buffer twice. None of them frees it again now.
 
 The script is BSD-3-Clause; the code it adds to libsmb2 is distributed
 under libsmb2's LGPL-2.1-or-later.
@@ -190,6 +193,57 @@ p.replace(
     "                                                        return -1;\n",
     "                                                if (smb2_add_iovector(smb2, &smb2->in, tmp, len, free) == NULL) {\n"
     "                                                        return -1;\n",
+)
+
+# The fixed and variable parts and their padding, which a chain of
+# skipped elements can now push past the 256 vectors.
+p.replace(
+    "lib/socket.c",
+    "                        if (smb2_add_iovector(smb2, &smb2->in,\n"
+    "                                  tmp,\n"
+    "                                  alen, free) == NULL) {\n"
+    "                                free(tmp);\n"
+    "                                return -1;\n",
+    "                        if (smb2_add_iovector(smb2, &smb2->in,\n"
+    "                                  tmp,\n"
+    "                                  alen, free) == NULL) {\n"
+    "                                return -1;\n",
+)
+p.replace(
+    "lib/socket.c",
+    "                                        if (smb2_add_iovector(smb2, &smb2->in,\n"
+    "                                                  tmp,\n"
+    "                                                  len, free) == NULL) {\n"
+    "                                                free(tmp);\n"
+    "                                                return -1;\n",
+    "                                        if (smb2_add_iovector(smb2, &smb2->in,\n"
+    "                                                  tmp,\n"
+    "                                                  len, free) == NULL) {\n"
+    "                                                return -1;\n",
+)
+p.replace(
+    "lib/socket.c",
+    "                                if (smb2_add_iovector(smb2, &smb2->in,\n"
+    "                                          tmp,\n"
+    "                                          len, free) == NULL) {\n"
+    "                                        free(tmp);\n"
+    "                                        return -1;\n",
+    "                                if (smb2_add_iovector(smb2, &smb2->in,\n"
+    "                                          tmp,\n"
+    "                                          len, free) == NULL) {\n"
+    "                                        return -1;\n",
+)
+p.replace(
+    "lib/socket.c",
+    "                        if (smb2_add_iovector(smb2, &smb2->in,\n"
+    "                                              tmp,\n"
+    "                                              len, free) == NULL) {\n"
+    "                                free(tmp);\n"
+    "                                smb2_set_error(smb2, \"Failed to add iovector for PAD\");\n",
+    "                        if (smb2_add_iovector(smb2, &smb2->in,\n"
+    "                                              tmp,\n"
+    "                                              len, free) == NULL) {\n"
+    "                                smb2_set_error(smb2, \"Failed to add iovector for PAD\");\n",
 )
 
 p.done("Patched: a skipped reply in a compound skips its element only (socket.c)")

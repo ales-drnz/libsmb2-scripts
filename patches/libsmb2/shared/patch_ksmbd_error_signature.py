@@ -19,7 +19,7 @@ response over the wrong bytes, with the right key:
 libsmb2 refused both as a wrong signature and dropped the connection, so
 a read past the end of a file, a missing file read in one round trip or a
 share that does not exist failed as a network error instead of reporting
-its status. Debian 13 and OpenWrt run the 6.12 LTS kernel.
+its status. Debian 13 and OpenWrt 25.12 run the 6.12 LTS kernel.
 
 When the signature of an error response without error data (the header
 and an error body of 9 bytes, nothing else) does not verify, it is checked
@@ -233,6 +233,17 @@ p.replace(
     "        }\n"
     "\n"
     "        is_chained = smb2->hdr.next_command;\n",
+)
+
+# A new frame has no previous response; a chain that ended on a skipped
+# element must not leave one behind.
+p.replace(
+    "lib/socket.c",
+    "        case SMB2_RECV_SPL:\n"
+    "                smb2->spl = be32toh(smb2->spl);\n",
+    "        case SMB2_RECV_SPL:\n"
+    "                smb2->spl = be32toh(smb2->spl);\n"
+    "                smb2->prev_rsp_len = 0;\n",
 )
 
 p.done("Patched: ksmbd's signatures on READ and TREE_CONNECT errors are verified over its layouts (socket.c)")

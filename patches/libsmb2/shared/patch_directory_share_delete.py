@@ -7,14 +7,15 @@
 smb2_opendir_async() and smb2_open_async() with O_DIRECTORY opened the
 directory sharing read and write but not delete. While a listing ran, or
 a watch held its directory open (CHANGE_NOTIFY works on an open handle),
-no one else could rename or delete that directory. ksmbd goes further and
-refuses to rename any entry of a directory that is open without
-FILE_SHARE_DELETE (ksmbd_vfs_rename(), STATUS_SHARING_VIOLATION), so a
-dart_smb2 watch on ksmbd broke every rename inside the watched directory.
+no one else could rename or delete that directory. ksmbd since Linux 7.2
+goes further and refuses to rename any entry of a directory that is open
+without FILE_SHARE_DELETE (ksmbd_vfs_check_rename_share() in current
+kernels, STATUS_SHARING_VIOLATION), so a dart_smb2 watch on ksmbd broke
+every rename inside the watched directory.
 
 A directory is now opened with FILE_SHARE_DELETE too, as Windows'
-FindFirstFile and the handles given to ReadDirectoryChangesW are. Files
-keep their sharing.
+FindFirstFile and Samba's and the Linux client's directory opens are.
+Files keep their sharing.
 
 The script is BSD-3-Clause; the code it adds to libsmb2 is distributed
 under libsmb2's LGPL-2.1-or-later.

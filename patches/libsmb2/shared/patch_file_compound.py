@@ -23,7 +23,8 @@ Both refuse with -E2BIG what one compound cannot carry, so the caller
 falls back to the handle API: more than the negotiated MaxReadSize or
 MaxWriteSize (64 KiB without multi-credit), a read whose replies would not
 fit in MaxTransactSize with 4 KiB to spare (ksmbd counts the data against
-that and, past it, drops the CLOSE reply and signs the wrong one), or a
+that and, past it, drops the CLOSE reply, and before 6.12.121, 6.18.67
+and 7.3.8 signs the wrong one), or a
 compound that charges more credits than are held. A CREATE that fails fails the requests after
 it in the server too; the callback reports the status of the CREATE, the
 first failure, and the CLOSE only when everything before it succeeded. A

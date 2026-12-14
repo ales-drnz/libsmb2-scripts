@@ -14,7 +14,8 @@
  *   d opendir/readdir/closedir   s stat          o open (O_RDWR|O_CREAT)
  *   r pread (1, 100, 4096, 65536, 200000, max_read)   w pwrite   f fstat
  *   t ftruncate  y fsync  c close   k readlink   v statvfs
- *   e echo   m mkdir/rmdir   u unlink   n rename2   i utimes
+ *   e echo   m mkdir/rmdir   u unlink (missing)   U unlink   n rename2
+ *   i utimes
  *   E share enum (own context on IPC$, before the rest)
  *   R read_file (1, 4096, 65536, 300000; across and past the end)
  *   W write_file (1, 4096, 70000)   L read_file on the link
@@ -338,6 +339,10 @@ int main(int argc, char **argv)
                         break; }
                 case 'u':
                         snprintf(path2, sizeof path2, "%s/gone.bin", dir);
+                        rc = smb2_unlink(smb2, path2); R("unlink", rc);
+                        break;
+                case 'U':
+                        snprintf(path2, sizeof path2, "%s/here.bin", dir);
                         rc = smb2_unlink(smb2, path2); R("unlink", rc);
                         break;
                 default: break;

@@ -745,6 +745,17 @@ C('compound_300_unknown', 'e', ECHO, group=M,
       [nb(b''.join(hdr(c, ECHO, 0x6000 + k, nxt=72) + struct.pack('<HH', 4, 0) + b'\0' * 4
                    for k in range(300)) + p)], None),
   desc='300 chained replies with unknown MessageIds, then the real one')
+C('compound_127_unknown', 'e', ECHO, group=M,
+  frame=lambda p, c, parts, i: (
+      [nb(b''.join(hdr(c, ECHO, 0x6000 + k, nxt=72) + struct.pack('<HH', 4, 0) + b'\0' * 4
+                   for k in range(127)) + p)], None),
+  desc='127 chained replies with unknown MessageIds fill the vectors on the real one')
+C('compound_unlink_create_denied', 'U', CREATE, lambda r, q, c: r.error(ST_ACCESS_DENIED),
+  group=M, desc='unlink compound: the CREATE is denied, as ksmbd denies a symlink')
+C('compound_unlink_setinfo_fails', 'U', SET_INFO, lambda r, q, c: r.error(ST_ACCESS_DENIED),
+  group=M, desc='unlink compound: the SET_INFO of the disposition fails')
+C('compound_unlink_close_fails', 'U', CLOSE, lambda r, q, c: r.error(ST_ACCESS_DENIED),
+  group=M, desc='unlink compound: only the CLOSE fails')
 C('compound_first_fails_rest_ok', 's', CREATE, lambda r, q, c: r.error(ST_ACCESS_DENIED),
   group=M, desc='stat compound: CREATE fails, the rest reports success')
 C('compound_qinfo_fails', 's', QUERY_INFO, lambda r, q, c: r.error(ST_ACCESS_DENIED),

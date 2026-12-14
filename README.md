@@ -261,7 +261,7 @@ Every patch is a Python script with a docstring that says why it exists. It find
 | `patch_cipher_order.py` | shared | offers AES-128-GCM ahead of AES-256-GCM on SMB 3.1.1, for a server that takes the client's first cipher |
 | `patch_compound_skip_element.py` | shared | skips only its own element when a reply inside a compound has no request or is an interim one, so the rest of the chain is delivered |
 | `patch_directory_share_delete.py` | shared | opens a directory for a listing or a watch sharing delete, as Windows does, so it does not stop others renaming or deleting it, or ksmbd renaming its entries |
-| `patch_echo_sessionless.py` | shared | sends ECHO outside the session, unsigned and in the clear, as Samba and the Linux client do, which ksmbd before Linux 7.2 can answer |
+| `patch_echo_sessionless.py` | shared | sends ECHO outside the session, unsigned and in the clear, as Samba and the Linux client do, which ksmbd before Linux 7.3 can answer |
 | `patch_file_compound.py` | shared | adds `smb2_read_file()` and `smb2_write_file()`, which read or write a small file in one round trip: CREATE, READ or WRITE, and CLOSE in one compound |
 | `patch_guest_tree_connect.py` | shared | leaves the TREE_CONNECT of a guest or null session unsigned on SMB 3.1.1, where the session has no key and a server that maps unknown users to guest refused the share |
 | `patch_ksmbd_error_signature.py` | shared | accepts the signature ksmbd puts on a READ or TREE_CONNECT error over the wrong bytes once it verifies over those bytes, so the status reaches the caller; nothing is accepted unsigned |

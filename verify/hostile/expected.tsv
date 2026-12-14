@@ -557,6 +557,10 @@ compound_swapped_in_chain	clean-error
 compound_duplicate_element	accepted
 compound_extra_unknown_tail	accepted
 compound_300_unknown	clean-error
+compound_127_unknown	clean-error
+compound_unlink_create_denied	accepted
+compound_unlink_setinfo_fails	accepted
+compound_unlink_close_fails	accepted
 compound_first_fails_rest_ok	MEMORY	upstream leak: smb2_process_query_info_variable keeps the buffer of a reply that fails to decode
 compound_qinfo_fails	accepted
 compound_close_fails	clean-error

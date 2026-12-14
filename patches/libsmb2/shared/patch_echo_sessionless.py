@@ -6,18 +6,18 @@
 
 smb2_echo_async() sent ECHO with the session's SessionId, signed on a
 signed session and sealed on a sealed one, and so required a signed or
-sealed reply. ksmbd before Linux 7.2 (commit a47634cd729b) never looks up
-the session of an ECHO: it answers in the clear and unsigned, which
-libsmb2 refused as a wrong signature or an unencrypted PDU, and the
-connection failed. That covers the 6.12 and 6.18 LTS kernels, on which
-Debian 13 and OpenWrt run.
+sealed reply. ksmbd before Linux 7.3 (7.2.6 in 7.2.y, commit
+a47634cd729b) never looks up the session of an ECHO: it answers in the
+clear and unsigned, which libsmb2 refused as a wrong signature or an
+unencrypted PDU, and the connection failed. That covers the 6.12 and
+6.18 LTS kernels, on which Debian 13 and OpenWrt 25.12 run.
 
 An ECHO needs no session ([MS-SMB2] 3.3.5.17 lets a server process one
 without it): Samba's smb2cli_echo_send() and the Linux client's
 SMB2_echo() send it with SessionId 0, unsigned and in the clear. libsmb2
 now does the same, and accepts the reply to such an ECHO unsigned and in
-the clear: with no session there is no Session.SigningRequired or
-Session.EncryptData to apply to it ([MS-SMB2] 3.2.5.1.3), and an ECHO
+the clear: with no session there is no Session.SigningRequired
+([MS-SMB2] 3.2.5.1.3) or Session.EncryptData to apply to it, and an ECHO
 reply carries no data. Only a reply that is not chained, to the ECHO the
 client sent that way, is let through.
 
@@ -48,7 +48,7 @@ p.replace(
     "        }\n"
     "        /* An ECHO outside the session: SessionId 0, unsigned and in the\n"
     "         * clear, as Samba and the Linux client send it. Servers that\n"
-    "         * never attach a session to an ECHO (ksmbd before Linux 7.2)\n"
+    "         * never attach a session to an ECHO (ksmbd before Linux 7.3)\n"
     "         * can neither sign nor seal the reply to one sent inside it. */\n"
     "        pdu->header.session_id = 0;\n"
     "        pdu->never_sign = 1;\n"

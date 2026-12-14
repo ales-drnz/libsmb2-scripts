@@ -7,7 +7,7 @@
 smb2_rmdir_async() and smb2_unlink_async() opened the path with
 FILE_DELETE_ON_CLOSE and closed it. For a directory that still has
 entries the server accepts both the create and the close and simply does
-not delete it ([MS-FSA] 2.1.5.4), so rmdir() returned 0 while the
+not delete it ([MS-FSA] 2.1.5.5), so rmdir() returned 0 while the
 directory stayed; unlink() did the same on a directory, and deleted an
 empty one. dart_smb2's deleteFile() is unlink(), deleteDirectory() rmdir().
 
@@ -37,6 +37,13 @@ Links to directories:
     removed over SMB2, and its target is never touched. A symlink to a
     file is removed by unlink() and its target kept; a dangling symlink
     fails with STATUS_OBJECT_NAME_NOT_FOUND.
+  - ksmbd opens a symbolic link only for delete on close and refuses any
+    other open of one with STATUS_ACCESS_DENIED, so an unlink() whose
+    CREATE is refused that way is sent once more as the delete-on-close open of
+    smb2_unlink_internal(), which removes the link.
+
+The members of the compound may fire in any order (reply order, a
+timeout, the end of the context): the last one completes the call.
 
 The symlink cleanup, which removes a placeholder directory through
 smb2_unlink_internal() with is_dir set, is left as it was.
@@ -69,28 +76,27 @@ struct rmdir_cb_data {
         smb2_command_cb cb;
         void *cb_data;
         uint32_t status;
+        uint32_t create_status;
         int is_dir;
+        /* The members that still hold this structure: the last one to
+         * fire completes, whatever order the library fires them in. */
+        int pending;
+        /* For unlink, the path to retry with delete on close. */
+        char *path;
 };
 
 static void
-rmdir_cb_status(struct smb2_context *smb2 _U_, int status,
-                void *command_data _U_, void *private_data)
+rmdir_complete(struct smb2_context *smb2, struct rmdir_cb_data *rmdir_data)
 {
-        struct rmdir_cb_data *rmdir_data = private_data;
-
-        if (rmdir_data->status == SMB2_STATUS_SUCCESS) {
-                rmdir_data->status = status;
-        }
-}
-
-static void
-rmdir_cb_close(struct smb2_context *smb2, int status,
-               void *command_data _U_, void *private_data)
-{
-        struct rmdir_cb_data *rmdir_data = private_data;
-
-        if (rmdir_data->status == SMB2_STATUS_SUCCESS) {
-                rmdir_data->status = status;
+        /* ksmbd opens a symbolic link only for delete on close, and
+         * refuses any other open of one with STATUS_ACCESS_DENIED. */
+        if (rmdir_data->path != NULL &&
+            rmdir_data->create_status == SMB2_STATUS_ACCESS_DENIED &&
+            smb2_unlink_internal(smb2, rmdir_data->path, 0,
+                                 rmdir_data->cb, rmdir_data->cb_data) == 0) {
+                free(rmdir_data->path);
+                free(rmdir_data);
+                return;
         }
         if (rmdir_data->status != SMB2_STATUS_SUCCESS) {
                 smb2_set_nterror(smb2, rmdir_data->status,
@@ -101,7 +107,32 @@ rmdir_cb_close(struct smb2_context *smb2, int status,
         }
         rmdir_data->cb(smb2, -nterror_to_errno(rmdir_data->status),
                        NULL, rmdir_data->cb_data);
+        free(rmdir_data->path);
         free(rmdir_data);
+}
+
+static void
+rmdir_cb(struct smb2_context *smb2, int status,
+         void *command_data _U_, void *private_data)
+{
+        struct rmdir_cb_data *rmdir_data = private_data;
+
+        if (rmdir_data->status == SMB2_STATUS_SUCCESS) {
+                rmdir_data->status = status;
+        }
+        if (--rmdir_data->pending == 0) {
+                rmdir_complete(smb2, rmdir_data);
+        }
+}
+
+static void
+rmdir_cb_create(struct smb2_context *smb2, int status,
+                void *command_data, void *private_data)
+{
+        struct rmdir_cb_data *rmdir_data = private_data;
+
+        rmdir_data->create_status = status;
+        rmdir_cb(smb2, status, command_data, private_data);
 }
 
 static int
@@ -127,6 +158,14 @@ smb2_remove_async(struct smb2_context *smb2, const char *path, int is_dir,
         rmdir_data->cb = cb;
         rmdir_data->cb_data = cb_data;
         rmdir_data->is_dir = is_dir;
+        if (!is_dir) {
+                rmdir_data->path = strdup(path);
+                if (rmdir_data->path == NULL) {
+                        smb2_set_error(smb2, "Failed to allocate rmdir_data");
+                        free(rmdir_data);
+                        return -ENOMEM;
+                }
+        }
 
         memset(&cr_req, 0, sizeof(struct smb2_create_request));
         cr_req.requested_oplock_level = SMB2_OPLOCK_LEVEL_NONE;
@@ -142,10 +181,11 @@ smb2_remove_async(struct smb2_context *smb2, const char *path, int is_dir,
                 SMB2_FILE_OPEN_REPARSE_POINT;
         cr_req.name = path;
 
-        pdu = smb2_cmd_create_async(smb2, &cr_req, rmdir_cb_status,
+        pdu = smb2_cmd_create_async(smb2, &cr_req, rmdir_cb_create,
                                     rmdir_data);
         if (pdu == NULL) {
                 smb2_set_error(smb2, "Failed to create create command");
+                free(rmdir_data->path);
                 free(rmdir_data);
                 return -ENOMEM;
         }
@@ -157,11 +197,12 @@ smb2_remove_async(struct smb2_context *smb2, const char *path, int is_dir,
         memcpy(si_req.file_id, compound_file_id, SMB2_FD_SIZE);
         si_req.input_data = &fdi;
 
-        next_pdu = smb2_cmd_set_info_async(smb2, &si_req, rmdir_cb_status,
+        next_pdu = smb2_cmd_set_info_async(smb2, &si_req, rmdir_cb,
                                            rmdir_data);
         if (next_pdu == NULL) {
                 smb2_set_error(smb2, "Failed to create set-info command");
                 smb2_free_pdu(smb2, pdu);
+                free(rmdir_data->path);
                 free(rmdir_data);
                 return -ENOMEM;
         }
@@ -171,17 +212,24 @@ smb2_remove_async(struct smb2_context *smb2, const char *path, int is_dir,
         cl_req.flags = SMB2_CLOSE_FLAG_POSTQUERY_ATTRIB;
         memcpy(cl_req.file_id, compound_file_id, SMB2_FD_SIZE);
 
-        next_pdu = smb2_cmd_close_async(smb2, &cl_req, rmdir_cb_close,
+        next_pdu = smb2_cmd_close_async(smb2, &cl_req, rmdir_cb,
                                         rmdir_data);
         if (next_pdu == NULL) {
                 smb2_set_error(smb2, "Failed to create close command");
                 smb2_free_pdu(smb2, pdu);
+                free(rmdir_data->path);
                 free(rmdir_data);
                 return -ENOMEM;
         }
         smb2_add_compound_pdu(smb2, pdu, next_pdu);
 
+        rmdir_data->pending = 3;
         smb2_queue_pdu(smb2, pdu);
+        if (smb2->queue_rejected) {
+                free(rmdir_data->path);
+                free(rmdir_data);
+                return -EIO;
+        }
 
         return 0;
 }
