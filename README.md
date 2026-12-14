@@ -257,6 +257,7 @@ Every patch is a Python script with a docstring that says why it exists. It find
 
 | Patch | Scope | What it does |
 | :--- | :--- | :--- |
+| `patch_alloc_align.py` | shared | pads the header of the memory libsmb2 allocates for decoded replies, so on 32-bit targets their `uint64_t` fields are 8-byte aligned, as malloc() gives them |
 | `patch_cancel_message_id.py` | shared | gives the CANCEL of an asynchronous request that request's MessageId, which AES-GMAC signs with |
 | `patch_cipher_order.py` | shared | offers AES-128-GCM ahead of AES-256-GCM on SMB 3.1.1, for a server that takes the client's first cipher |
 | `patch_compound_skip_element.py` | shared | skips only its own element when a reply inside a compound has no request or is an interim one, so the rest of the chain is delivered |

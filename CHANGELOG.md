@@ -13,6 +13,7 @@
 - `patch_guest_tree_connect.py`: a logon with a password that comes back guest or null fails with `EACCES`, as on Windows, since that unsigned flag could be forged to turn signing off.
 
 **Added**
+- `patch_alloc_align.py`: the decoded replies are aligned as `malloc()` gives them, where on 32-bit targets their `uint64_t` fields sat 4 bytes off, a SIGBUS on ARMv7.
 - `patch_compound_skip_element.py`: a reply with no request, or an interim one, inside a compound skips its own element only, so the rest of the chain is still delivered; a buffer that does not fit in the vectors is no longer freed twice.
 - `patch_session_setup_signed.py`: on SMB 3.1.1 the final session setup reply must be signed unless the session is guest or null, and signatures are compared in constant time.
 - `patch_cipher_order.py`: AES-128-GCM is offered ahead of AES-256-GCM, cheaper with the same 128-bit session key, for servers that follow the client's order.
