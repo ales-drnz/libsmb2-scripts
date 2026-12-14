@@ -263,7 +263,7 @@ Every patch is a Python script with a docstring that says why it exists. It find
 | `patch_directory_share_delete.py` | shared | opens a directory for a listing or a watch sharing delete, as Windows does, so it does not stop others renaming or deleting it, or ksmbd renaming its entries |
 | `patch_echo_sessionless.py` | shared | sends ECHO outside the session, unsigned and in the clear, as Samba and the Linux client do, which ksmbd before Linux 7.3 can answer |
 | `patch_file_compound.py` | shared | adds `smb2_read_file()` and `smb2_write_file()`, which read or write a small file in one round trip: CREATE, READ or WRITE, and CLOSE in one compound |
-| `patch_guest_tree_connect.py` | shared | leaves the TREE_CONNECT of a guest or null session unsigned on SMB 3.1.1, where the session has no key and a server that maps unknown users to guest refused the share |
+| `patch_guest_tree_connect.py` | shared | refuses a logon with a password that the server makes guest or null, as Windows does, and leaves the TREE_CONNECT of an anonymous guest or null session unsigned on SMB 3.1.1, where the session has no key |
 | `patch_ksmbd_error_signature.py` | shared | accepts the signature ksmbd puts on a READ or TREE_CONNECT error over the wrong bytes once it verifies over those bytes, so the status reaches the caller; nothing is accepted unsigned |
 | `patch_nterror_reporting.py` | shared | records the NT status of a timeout |
 | `patch_open_share_delete.py` | shared | adds `smb2_open2()`, whose `SMB2_OPEN_SHARE_DELETE` lets one open share delete, for the temporary files `dart_smb2` writes and renames into place: a handle the server keeps for a connection that died no longer blocks their rename or removal |

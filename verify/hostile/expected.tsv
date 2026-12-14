@@ -840,10 +840,12 @@ ss_final_with_blob	accepted
 ss_final_signed_garbage_210	accepted
 ss_final_signed_garbage_311	clean-error
 ss_final_unsigned_311	clean-error
-ss_session_flags_guest	accepted
-ss_session_flags_guest_311	accepted
-ss_session_flags_null	accepted
-ss_session_flags_null_311	accepted
+ss_session_flags_guest	clean-error
+ss_session_flags_guest_311	clean-error
+ss_session_flags_null	clean-error
+ss_session_flags_null_311	clean-error
+ss_session_flags_guest_anon	accepted
+ss_session_flags_null_anon	accepted
 ss_session_flags_encrypt_data	clean-error
 ss_session_flags_encrypt_data_311	clean-error
 ss_session_flags_ffff	clean-error

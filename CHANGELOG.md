@@ -10,6 +10,7 @@
 - `verify/hostile/hostile_server.py` says its 3.1.1 sessions are guest, since nothing it sends is signed.
 - `smb2_read_file()` keeps a compound read under the server's `MaxTransactSize`, past which ksmbd drops the CLOSE reply, and refuses it with `E2BIG`.
 - `patch_rmdir_disposition.py` is now `patch_remove_disposition.py` and removes files too, taking over `patch_unlink_non_directory.py`: `unlink` sends CREATE, SET_INFO and CLOSE like Windows' `DeleteFile`, so ksmbd no longer deletes a directory; on ksmbd, a symbolic link the open refuses is removed with delete on close.
+- `patch_guest_tree_connect.py`: a logon with a password that comes back guest or null fails with `EACCES`, as on Windows, since that unsigned flag could be forged to turn signing off.
 
 **Added**
 - `patch_compound_skip_element.py`: a reply with no request, or an interim one, inside a compound skips its own element only, so the rest of the chain is still delivered; a buffer that does not fit in the vectors is no longer freed twice.
@@ -20,6 +21,7 @@
 - `patch_directory_share_delete.py`: a directory open for a listing or a watch shares delete, as on Windows, so ksmbd no longer refuses renames inside a watched directory.
 - `verify/hostile`: the case `ss_final_unsigned_311`, and the expected outcomes of the compound cases the skip changes.
 - `verify/hostile`: 127 replies nobody waits for ahead of a real one, and the unlink compound failing at each of its members.
+- `verify/hostile`: the harness logs on anonymously on SMB 3.1.1, where the server's sessions are guest, and the cases of a guest flag after a password.
 
 ### Windows
 **Changed**

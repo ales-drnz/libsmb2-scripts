@@ -40,6 +40,8 @@ def run_case(harness, case, timeout, logdir):
     env.pop('LD_PRELOAD', None)
     env['ASAN_OPTIONS'] = 'detect_leaks=1:abort_on_error=0:exitcode=99'
     env['UBSAN_OPTIONS'] = 'print_stacktrace=1:halt_on_error=1'
+    if case.get('anon'):
+        env['H_ANON'] = '1'
     cmd = [harness, '127.0.0.1:%d' % port, 'public', 'dir', case['ops'], str(timeout)]
     if case.get('ver'):
         cmd.append('0x%04x' % case['ver'])

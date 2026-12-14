@@ -46,8 +46,12 @@ static struct smb2_context *ctx_new(void)
 {
         struct smb2_context *smb2 = smb2_init_context();
         if (!smb2) { printf("init_context failed\n"); exit(0); }
-        smb2_set_user(smb2, "testuser");
-        smb2_set_password(smb2, "testpass");
+        /* H_ANON: an anonymous logon, for a server whose sessions are
+         * guest (a logon with a password that comes back guest fails). */
+        if (!getenv("H_ANON")) {
+                smb2_set_user(smb2, "testuser");
+                smb2_set_password(smb2, "testpass");
+        }
         smb2_set_timeout(smb2, timeout_s);
         if (version) smb2_set_version(smb2, version);
         if (getenv("H_SIGN")) smb2_set_sign(smb2, 1);

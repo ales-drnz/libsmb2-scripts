@@ -7,7 +7,8 @@
 It speaks enough SMB2 to take a client through NEGOTIATE, SESSION_SETUP
 (an NTLMSSP challenge; any credentials are accepted, nothing is signed; on
 3.1.1 the session is said to be guest, as the client requires a signed
-final leg of any other) and
+final leg of any other, and the harness logs on anonymously, as the
+client refuses guest after a password) and
 TREE_CONNECT, serves one directory with one file and one symbolic link, a
 srvsvc pipe for share enumeration, and answers ONE chosen request with a
 malformed reply. One case per run:
@@ -604,6 +605,7 @@ def main():
     if a.list:
         if a.json:
             print(json.dumps([dict(name=n, ops=c.get('ops', 'e'), ver=c.get('ver', 0),
+                                   anon=c.get('anon', c.get('ver', 0) == 0x0311),
                                    wall=c.get('wall', 0),
                                    group=c.get('group', ''), desc=c.get('desc', ''))
                               for n, c in CASES.items()], indent=1))

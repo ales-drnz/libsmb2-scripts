@@ -2,7 +2,8 @@
 # All rights reserved.
 # Use of this source code is governed by BSD 3-Clause license that can be found in the LICENSE file.
 
-"""Do not sign the TREE_CONNECT of a guest or null session on SMB 3.1.1.
+"""Refuse a logon with a password that the server makes guest or null,
+and do not sign the TREE_CONNECT of a guest or null session on SMB 3.1.1.
 
 On SMB 3.1.1 the client signs its TREE_CONNECT so that the server can
 check the preauth integrity hash. A guest or null session has no key to
@@ -14,9 +15,18 @@ libsmb2 as a server already makes this exception for its replies.
 
 The context now keeps whether the server said the session is guest or
 null, and the TREE_CONNECT of such a session goes unsigned unless signing
-was asked for. The flag comes from an unsigned reply: one forged on a
-session that is not guest only makes the server refuse the unsigned
-TREE_CONNECT.
+was asked for.
+
+That flag comes from a reply nobody can sign, so it cannot be trusted
+after a logon with a password: one on the path could set it, clear the
+signature of the final SESSION_SETUP and the server's SIGNING_REQUIRED,
+and the whole session went unsigned and unencrypted with no check
+failing. A logon with a password that comes back guest or null now
+fails with -EACCES, as Windows refuses to fall back to guest after
+credentials ("insecure guest logons", off by default since Windows 10
+1709) and as Samba's client does when it requires signing. A logon
+without a password is anonymous (NTLMSSP_NEGOTIATE_ANONYMOUS) and still
+reaches a share that allows guests; it has nothing to authenticate.
 
 The script is BSD-3-Clause; the code it adds to libsmb2 is distributed
 under libsmb2's LGPL-2.1-or-later.
@@ -47,6 +57,17 @@ p.replace(
     "        smb2->session_is_guest =\n"
     "                (rep->session_flags & (SMB2_SESSION_FLAG_IS_GUEST |\n"
     "                                       SMB2_SESSION_FLAG_IS_NULL)) != 0;\n"
+    "        /* An unsigned guest flag after a logon with a password: a\n"
+    "         * fallback, or a forgery that would turn signing off. */\n"
+    "        if (smb2->session_is_guest && smb2->password != NULL) {\n"
+    "                smb2_close_context(smb2);\n"
+    "                smb2_set_error(smb2, \"The server logged on as guest, \"\n"
+    "                               \"not as the user: connect without a \"\n"
+    "                               \"user for guest access\");\n"
+    "                c_data->cb(smb2, -EACCES, NULL, c_data->cb_data);\n"
+    "                free_c_data(smb2, c_data);\n"
+    "                return;\n"
+    "        }\n"
     "\n"
     "        if (smb2->seal_requested != SMB2_SEAL_NONE &&\n"
     "            (rep->session_flags & SMB2_SESSION_FLAG_IS_ENCRYPT_DATA)) {\n",

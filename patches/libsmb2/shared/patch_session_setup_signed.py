@@ -18,7 +18,9 @@ The reply is now required to be signed on 3.1.1 when the session has a
 key and the server did not say it is guest or null. The two places that
 check a signature compare it with smb2_signature_differs(), which takes
 the same time wherever the bytes differ, instead of memcmp(). Whether
-the session is guest or null comes from patch_guest_tree_connect.py.
+the session is guest or null comes from patch_guest_tree_connect.py,
+which refuses that answer to a logon with a password: a guest or null
+session here is an anonymous one.
 
 The script is BSD-3-Clause; the code it adds to libsmb2 is distributed
 under libsmb2's LGPL-2.1-or-later.
