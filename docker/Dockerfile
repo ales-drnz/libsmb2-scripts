@@ -6,6 +6,7 @@
 #
 #   docker build --target linux   -t libsmb2-build-linux   ./docker/
 #   docker build --target windows -t libsmb2-build-windows ./docker/
+#   docker build --target tizen   -t libsmb2-build-tizen   ./docker/
 #   docker build --target verify  -t libsmb2-build-verify  ./docker/
 #
 #   linux   : ubuntu:20.04, gcc + the aarch64 cross gcc, and perl + make for
@@ -17,6 +18,11 @@
 #   windows : ubuntu:24.04 + llvm-mingw (clang, lld, UCRT) for both x86_64 and
 #             arm64, and perl + make for OpenSSL. Nothing else on PATH
 #             provides a mingw compiler.
+#   tizen   : ubuntu:24.04 + clang, lld and the LLVM tools 18, and perl + make
+#             for OpenSSL. No cross gcc: build_libsmb2_tizen.sh drives clang
+#             against a sysroot of Tizen 6.0 packages
+#             (scripts/tizen/tizen_sysroot.py), pinned by SHA-256, whose
+#             glibc 2.30 is the floor of the TVs from 2021.
 #   verify  : ubuntu:20.04 + binutils, LLVM tools and gcc: inspects every
 #             binary (exports, glibc floor, alignment, imports, Mach-O
 #             minimum OS) and dlopens the ones this host can load, on the
@@ -27,7 +33,9 @@
 # tools) by exact version: focal's archive no longer changes, so an image
 # built later holds the same toolchain, and a version that ever went missing
 # would stop the build instead of changing it. Their dependencies come with
-# them unpinned, from the same frozen archive. The windows stage's apt
+# them unpinned, from the same frozen archive. The tizen stage's LLVM 18 is
+# pinned to the version of noble's release pocket, which does not change
+# either. The windows stage's apt
 # packages (certificates, curl, make, perl, python3, xz) are not part of the
 # compiler toolchain and stay unpinned: noble's archive drops a version as
 # soon as it is superseded, so a pin there would break the build at the next
@@ -89,6 +97,22 @@ RUN set -eu; \
     tar -xJf /tmp/llvm-mingw.tar.xz -C /opt/llvm-mingw --strip-components=1; \
     rm /tmp/llvm-mingw.tar.xz
 ENV PATH=/opt/llvm-mingw/bin:$PATH
+WORKDIR /scripts
+
+# ══════════════════════════════════════════════════════════════════════════════
+FROM ubuntu:24.04@sha256:534baea6a22c03a63003dbc8dbe78fe34bc0d7e595d9a9dc9834884ff530eb55 AS tizen
+
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      clang-18=1:18.1.3-1ubuntu1 \
+      lld-18=1:18.1.3-1ubuntu1 \
+      llvm-18=1:18.1.3-1ubuntu1 \
+      ca-certificates \
+      make \
+      perl \
+      python3 \
+    && rm -rf /var/lib/apt/lists/*
+ENV PATH=/usr/lib/llvm-18/bin:$PATH
 WORKDIR /scripts
 
 # ══════════════════════════════════════════════════════════════════════════════

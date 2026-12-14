@@ -35,8 +35,10 @@ docker run -d --name "$NAME" -p "127.0.0.1:$PORT:445" \
     force user = testuser" \
   "$IMAGE" >/dev/null
 
-for _ in $(seq 60); do
-  if (exec 3<>"/dev/tcp/127.0.0.1/$PORT") 2>/dev/null; then
+# Docker's port opens before smbd listens: ask the share itself, from inside
+# the container, with the account the clients use.
+for _ in $(seq 90); do
+  if docker exec "$NAME" smbclient -U testuser%testpass -m SMB3 //127.0.0.1/public -c ls >/dev/null 2>&1; then
     echo "start_samba.sh: //127.0.0.1:$PORT/public is up ($SHARE)"
     exit 0
   fi

@@ -88,7 +88,7 @@ KNOBS (env, forwarded into Docker builds)
   (LIBSMB2_RELEASE, LIBSMB2_COMMIT, OPENSSL_VERSION, ...) when set
 
 Outputs land in release_builds/. Apple targets require macOS; Linux, OHOS,
-Windows and Verify run in Docker (OHOS in the Linux image, which fetches the
+Tizen, Windows and Verify run in Docker (OHOS in the Linux image, which fetches the
 OpenHarmony SDK); Android needs the pinned NDK on the host. Android and Apple
 builds also need perl and make for OpenSSL's Configure. CI
 (.github/workflows/build.yml) builds all fourteen on GitHub's runners.

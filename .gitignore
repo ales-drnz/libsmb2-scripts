@@ -17,6 +17,7 @@ scripts/build-linux/
 scripts/build-windows/
 scripts/build-android/
 scripts/build-ohos/
+scripts/build-tizen/
 
 # Generic build/prefix/src directories (Docker mounts, ad-hoc builds).
 build/

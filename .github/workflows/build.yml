@@ -154,6 +154,26 @@ jobs:
           path: release_builds/libsmb2_ohos-*.so
           if-no-files-found: error
 
+  # clang 18 of the tizen image against a sysroot of Tizen 6.0 packages,
+  # which build_libsmb2_tizen.sh fetches and checks by SHA-256.
+  tizen:
+    name: Tizen
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: docker build --target tizen -t libsmb2-build-tizen docker/
+      - name: Build
+        run: |
+          docker run --rm -u "$(id -u):$(id -g)" \
+            -v "$PWD:/scripts" -w /scripts \
+            libsmb2-build-tizen bash scripts/build_libsmb2_tizen.sh
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: tizen
+          path: release_builds/libsmb2_tizen-*.so
+          if-no-files-found: error
+
   windows:
     name: Windows
     runs-on: ubuntu-24.04
@@ -246,7 +266,7 @@ jobs:
 
   release:
     name: Collect release
-    needs: [linux, android, ohos, windows, apple]
+    needs: [linux, android, ohos, tizen, windows, apple]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -385,3 +405,38 @@ jobs:
         run: |
           tail -50 qemu.log || true
           docker logs libsmb2-device-samba 2>&1 | tail -30 || true
+
+  # The Tizen libraries on Tizen's own glibc 2.30: verify/device/run_tizen.sh
+  # starts device_smoke through the loader of the Tizen 6.0 sysroot, natively
+  # for x86_64 and under qemu-arm (the runner's static one, mounted into the
+  # tizen image) for armv7l, against the Samba of start_samba.sh.
+  tizen-device:
+    name: Tizen ${{ matrix.arch }} (glibc 2.30)
+    needs: release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [armv7l, x86_64]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: libsmb2-release
+          path: release_builds
+      - run: docker build --target tizen -t libsmb2-build-tizen docker/
+      - name: qemu-arm
+        if: matrix.arch == 'armv7l'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-user-static
+      - name: Samba
+        run: bash verify/device/start_samba.sh "$RUNNER_TEMP/share"
+      - name: device_smoke
+        run: |
+          qemu=()
+          [ "${{ matrix.arch }}" = armv7l ] && qemu=(-v /usr/bin/qemu-arm-static:/usr/local/bin/qemu-arm:ro)
+          docker run --rm --network host -u "$(id -u):$(id -g)" "${qemu[@]}" \
+            -v "$PWD:/scripts" -w /scripts \
+            libsmb2-build-tizen bash verify/device/run_tizen.sh ${{ matrix.arch }} release_builds

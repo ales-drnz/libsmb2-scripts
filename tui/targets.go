@@ -162,6 +162,7 @@ func allTargets() []Target {
 		sIOS     = "scripts/build_libsmb2_ios.sh"
 		sTVOS    = "scripts/build_libsmb2_tvos.sh"
 		sOHOS    = "scripts/build_libsmb2_ohos.sh"
+		sTizen   = "scripts/build_libsmb2_tizen.sh"
 		sAndroid = "scripts/build_libsmb2_android.sh"
 		sLinux   = "scripts/build_libsmb2_linux.sh"
 		sWin     = "scripts/build_libsmb2_windows.sh"
@@ -189,6 +190,13 @@ func allTargets() []Target {
 		{Key: "ohos", Label: "all", Group: "OHOS", InMenu: true, kind: kAggregate,
 			members: []string{"ohos-arm64-v8a", "ohos-x86_64"}},
 
+		// ── Tizen (Docker — any host: clang 18 against a sysroot of Tizen 6.0
+		//    packages; armv7l is the TVs, x86_64 their emulator) ──
+		{Key: "tizen-armv7l", Label: "armv7l", Group: "Tizen", InMenu: true, kind: kDocker, image: "tizen", script: sTizen, env: []string{"ARCHS=armv7l"}},
+		{Key: "tizen-x86_64", Label: "x86_64", Group: "Tizen", InMenu: true, kind: kDocker, image: "tizen", script: sTizen, env: []string{"ARCHS=x86_64"}},
+		{Key: "tizen", Label: "all", Group: "Tizen", InMenu: true, kind: kAggregate,
+			members: []string{"tizen-armv7l", "tizen-x86_64"}},
+
 		// ── Linux (Docker — any host; the ubuntu:20.04 stage keeps glibc 2.31) ──
 		{Key: "linux-x86_64", Label: "x86_64", Group: "Linux", InMenu: true, kind: kDocker, image: "linux", script: sLinux, env: []string{"ARCHS=x86_64"}},
 		{Key: "linux-aarch64", Label: "aarch64", Group: "Linux", InMenu: true, kind: kDocker, image: "linux", script: sLinux, env: []string{"ARCHS=aarch64"}},
@@ -212,12 +220,13 @@ func allTargets() []Target {
 		// ── Non-menu (CLI / internal) ──
 		{Key: "docker-image-linux", Label: "Build the Linux build image", Group: "Docker", InMenu: false, kind: kImage, image: "linux"},
 		{Key: "docker-image-windows", Label: "Build the Windows build image", Group: "Docker", InMenu: false, kind: kImage, image: "windows"},
+		{Key: "docker-image-tizen", Label: "Build the Tizen build image", Group: "Docker", InMenu: false, kind: kImage, image: "tizen"},
 		{Key: "docker-image-verify", Label: "Build the Verify image", Group: "Docker", InMenu: false, kind: kImage, image: "verify"},
 
 		// ── Aggregates (CLI convenience) ──
 		{Key: "desktop-all", Label: "All desktop targets", Group: "Aggregate", InMenu: false, kind: kAggregate, members: []string{"linux", "windows"}},
 		{Key: "all", Label: "Everything + manifest", Group: "Aggregate", InMenu: false, kind: kAggregate,
-			members: []string{"macos", "ios", "tvos", "android", "ohos", "desktop-all", "manifest"}},
+			members: []string{"macos", "ios", "tvos", "android", "ohos", "tizen", "desktop-all", "manifest"}},
 	}
 }
 
