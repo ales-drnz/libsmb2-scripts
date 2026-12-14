@@ -109,8 +109,9 @@
 /*
  * The UCRT has no O_DIRECTORY, and without it smb2_open() asks for a
  * non-directory on every open, so a directory cannot be opened as a handle
- * (dart_smb2 opens one to watch it for changes). Any bit the UCRT's _O_*
- * flags leave free will do; dart_smb2's Windows open flags use the same.
+ * by a caller that passes O_DIRECTORY. Any bit the UCRT's _O_* flags leave
+ * free will do. dart_smb2 itself passes SMB2_O_DIRECTORY, which libsmb2
+ * reads on every platform.
  */
 #define O_DIRECTORY 0x00200000
 #elif defined(__OHOS__)

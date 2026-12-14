@@ -1,3 +1,32 @@
+## [0.6.0] - unreleased
+
+### OHOS
+**Added**
+- `build_libsmb2_ohos.sh` builds arm64-v8a and x86_64 with the OpenHarmony 7.0 SDK, pinned by SHA-256 in `scripts/ohos/ohos_sdk.sh`.
+- The libraries depend on musl's `libc.so` alone, import nothing the libc of API 12 lacks, and align their segments to 16 KB.
+- `config.h` has an `__OHOS__` section with the Linux features that the musl of the OpenHarmony SDK provides.
+- The `ohos-emulator` job runs `device_smoke` on the Oniro emulator, x86_64 with KVM and arm64-v8a under TCG.
+
+### Tizen
+**Added**
+- `build_libsmb2_tizen.sh` builds the armv7l TVs and the x86_64 emulator with clang 18, in the new `tizen` Docker stage.
+- `scripts/tizen/tizen_sysroot.py` unpacks Tizen 6.0's glibc 2.30, libgcc and kernel headers, every package checked against its SHA-256.
+- The `tizen-device` job starts `device_smoke` through the loader of Tizen's glibc 2.30, with armv7l under qemu-arm.
+
+### tvOS
+**Added**
+- `build_libsmb2_ios.sh` takes `APPLE_OS=tvos`, which `build_libsmb2_tvos.sh` sets, for an Apple TV and simulator xcframework from tvOS 13.0.
+- The Apple job loads the simulator slice with `device_smoke` in an Apple TV simulator of the runner's newest tvOS.
+
+### All platforms
+**Added**
+- `verify/device/device_smoke.c` loads a library where no Dart runs and talks SMB 3.1.1, signed and sealed, to a Samba container.
+- `verify_binaries.sh` checks the OHOS, Tizen and tvOS libraries, and `write_manifest.sh` expects fourteen of them.
+- The orchestrator has tvOS, OHOS and Tizen columns; OHOS runs in the Linux image, which now carries `unzip` for the SDK.
+
+**Changed**
+- The libraries are `libsmb2-r18`, built from the same upstream commit, patches and OpenSSL as `libsmb2-r17`.
+
 ## [0.5.3] - 14-12-2026
 
 ### All platforms
