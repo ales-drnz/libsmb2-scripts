@@ -1,0 +1,28 @@
+# Weekly proposals for what is pinned outside the sources of libsmb2 and
+# OpenSSL (those move with scripts/shared/_versions.sh, by hand): the
+# actions of .github/workflows, pinned by commit with a version comment;
+# the base images of docker/Dockerfile, pinned by digest; and the Go
+# modules of the TUI.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ['*']
+  - package-ecosystem: docker
+    directory: /docker
+    schedule:
+      interval: weekly
+    groups:
+      images:
+        patterns: ['*']
+  - package-ecosystem: gomod
+    directory: /tui
+    schedule:
+      interval: weekly
+    groups:
+      go:
+        patterns: ['*']
