@@ -87,7 +87,7 @@ jobs:
           python3 verify/hostile/check_sweep.py --jobs 8 \
             "$RUNNER_TEMP/hostile/asan/harness" "$RUNNER_TEMP/hostile/out"
       - if: failure()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: hostile-sweep
           path: ${{ runner.temp }}/hostile/out/
@@ -106,7 +106,7 @@ jobs:
           docker run --rm -u "$(id -u):$(id -g)" \
             -v "$PWD:/scripts" -w /scripts \
             libsmb2-build-linux bash scripts/build_libsmb2_linux.sh
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: linux
           path: release_builds/libsmb2_linux-*.so
@@ -126,7 +126,7 @@ jobs:
           echo "NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
       - name: Build
         run: bash scripts/build_libsmb2_android.sh
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: android
           path: release_builds/libsmb2_android-*.so
@@ -148,7 +148,7 @@ jobs:
           key: ohos-sdk-native-${{ hashFiles('scripts/ohos/ohos_sdk.sh') }}
       - name: Build
         run: bash scripts/build_libsmb2_ohos.sh
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ohos
           path: release_builds/libsmb2_ohos-*.so
@@ -168,7 +168,7 @@ jobs:
           docker run --rm -u "$(id -u):$(id -g)" \
             -v "$PWD:/scripts" -w /scripts \
             libsmb2-build-tizen bash scripts/build_libsmb2_tizen.sh
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: tizen
           path: release_builds/libsmb2_tizen-*.so
@@ -186,7 +186,7 @@ jobs:
           docker run --rm -u "$(id -u):$(id -g)" \
             -v "$PWD:/scripts" -w /scripts \
             libsmb2-build-windows bash scripts/build_libsmb2_windows.sh
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows
           path: release_builds/libsmb2_windows-*.dll
@@ -261,7 +261,7 @@ jobs:
           xcrun simctl spawn "$udid" "$work/device_smoke" "$lib" "$LIBSMB2_RELEASE" | tee "$work/out.log"
           xcrun simctl delete "$udid" || true
           grep -qx 'SMB2_DEVICE PASS' "$work/out.log"
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ matrix.name }}
           path: ${{ matrix.output }}
@@ -274,7 +274,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: artifacts
       # write_manifest.sh also copies licenses/libsmb2/ (COPYING and the
@@ -289,7 +289,7 @@ jobs:
           bash scripts/write_manifest.sh
           ls -la release_builds
           cat release_builds/SHA256SUMS
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: libsmb2-release
           path: release_builds/
@@ -308,7 +308,7 @@ jobs:
         os: [ubuntu-24.04, ubuntu-24.04-arm]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: libsmb2-release
           path: release_builds
@@ -350,7 +350,7 @@ jobs:
       OHOS_SDK: ${{ github.workspace }}/sources/ohos-sdk
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: libsmb2-release
           path: release_builds
@@ -424,7 +424,7 @@ jobs:
         arch: [armv7l, x86_64]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: libsmb2-release
           path: release_builds
