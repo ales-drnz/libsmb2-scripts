@@ -24,7 +24,8 @@ source "$ROOT/scripts/shared/_versions.sh"
 CC="${CC:-clang}"
 PORT="${PORT:-3445}"
 NAME="${NAME:-libsmb2-verify-samba}"
-IMAGE="${IMAGE:-ghcr.io/servercontainers/samba:latest}"
+# The image of dart_smb2's integration suites, at the same digest.
+IMAGE="${IMAGE:-ghcr.io/servercontainers/samba@sha256:f4b569b4557c46b06bc05a0602e8d72173b973143b292ae785d60612111176e4}"
 unset LD_PRELOAD
 
 # ── the library and the test, with sanitizers ───────────────────────────────
