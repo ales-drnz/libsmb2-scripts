@@ -1,3 +1,23 @@
+## [0.6.1] - 16-12-2026
+
+### Windows
+**Changed**
+- `build_libsmb2_windows.sh` builds the arm64 libcrypto with OpenSSL's aarch64 assembly, through the `mingwarm64` target of `openssl-mingw-arm64.conf`.
+- The arm64 assembly puts its constants in a read-only `.rdata` section, as OpenSSL's master does since openssl/openssl#33877.
+
+### All platforms
+**Changed**
+- The libraries are `libsmb2-r19`, on the same upstream commit as r18.
+- `patch_opendir_compound.py` sends the CLOSE in the listing's compound, after the CREATE and two QUERY_DIRECTORY: a small directory takes one round trip.
+- `verify/symbols.txt` lists `smb2_set_interrupt_fd` and `smb2_open_read`, which `dart_smb2` 0.6.1 binds.
+
+**Added**
+- `patch_wait_abort.py`: `smb2_set_interrupt_fd` lets a token on a descriptor end the sync call in progress, its requests left to complete as orphans.
+- `patch_file_compound.py`: `smb2_open_read` opens a file and reads its first part in one compound, and leaves the handle open for the rest.
+- `verify/samba/interrupt_test.c` interrupts every sync call on every dialect, at once and in the middle of a reply, and checks nothing stays open.
+- `verify/samba/slow_proxy.py` delays the replies and logs the frames, and `run_samba.sh` checks the round trips of a listing and of `smb2_open_read`.
+- `verify/hostile`: the cases of a listing whose CLOSE or second CREATE fails, and of `smb2_open_read` against broken, short and reordered replies.
+
 ## [0.6.0] - 15-12-2026
 
 ### OHOS
