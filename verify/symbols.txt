@@ -13,6 +13,7 @@ smb2_set_seal
 smb2_set_sign
 smb2_set_version
 smb2_set_timeout
+smb2_set_interrupt_fd
 
 # Connection
 smb2_connect_share

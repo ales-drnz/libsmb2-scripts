@@ -9,6 +9,9 @@
 # (as build_asan.sh does) and the system libcrypto, a Samba container
 # (ghcr.io/servercontainers/samba, already pulled) serving a directory of
 # <out_dir>, and every listing compared with that directory on the host.
+# Then smb2_set_interrupt_fd() on the same matrix: interrupt_test.c through
+# slow_proxy.py, and smbstatus in the container to check that the calls it
+# interrupted left no handle open.
 #
 #   verify/samba/run_samba.sh <out_dir>      (outside the repository)
 #
@@ -42,6 +45,8 @@ done
 wait
 rm -f "$OUT/libsmb2.a"; ar rcs "$OUT/libsmb2.a" "$OUT"/obj/*.o
 "$CC" "${FLAGS[@]}" "$HERE/compound_test.c" "$OUT/libsmb2.a" -lcrypto -o "$OUT/compound_test"
+"$CC" "${FLAGS[@]}" "$HERE/interrupt_test.c" "$OUT/libsmb2.a" -lcrypto -lpthread \
+  -o "$OUT/interrupt_test"
 
 # ── the share: listings of 0, 2, 5000 and 50000 entries, files to read ──────
 SHARE="$OUT/share"
@@ -118,4 +123,51 @@ EOF
   done
 done
 [ "$fail" = 0 ] && echo "OK: the compounds match the handle API and the share on every dialect"
+
+# ── interrupted calls ───────────────────────────────────────────────────────
+HALF_MS="${HALF_MS:-300}"
+python3 "$HERE/slow_proxy.py" --upstream "127.0.0.1:$PORT" --half-ms "$HALF_MS" \
+  --log "$OUT/requests.txt" > "$OUT/proxy.txt" &
+proxy=$!
+trap 'kill "$proxy" 2>/dev/null || true; [ "${KEEP:-0}" = 1 ] || docker rm -f "$NAME" >/dev/null 2>&1 || true' EXIT
+for i in $(seq 50); do grep -q '^listening' "$OUT/proxy.txt" && break; sleep 0.1; done
+PPORT="$(sed -n 's/^listening on 127.0.0.1:\([0-9]*\)$/\1/p' "$OUT/proxy.txt")"
+ifail=0
+for ver in 0x0210 0x0302 0x0311; do
+  for mode in plain signed sealed; do
+    sign=0; seal=0
+    [ "$mode" = signed ] && sign=1
+    [ "$mode" = sealed ] && seal=1
+    [ "$ver" = 0x0210 ] && [ "$mode" = sealed ] && continue
+    tag="$ver $mode"
+    # The test holds its connection until a line comes, so smbstatus sees
+    # what it left open.
+    rm -f "$OUT/hold"; mkfifo "$OUT/hold"
+    HOLD=1 ASAN_OPTIONS=detect_leaks=1 "$OUT/interrupt_test" "127.0.0.1:$PPORT" public \
+      "$ver" "$sign" "$seal" "$HALF_MS" < "$OUT/hold" > "$OUT/intr.txt" 2>&1 &
+    it=$!
+    exec 9>"$OUT/hold"
+    for i in $(seq 1200); do
+      grep -q '^HOLDING' "$OUT/intr.txt" && break
+      kill -0 "$it" 2>/dev/null || break
+      sleep 0.1
+    done
+    docker exec "$NAME" smbstatus -L > "$OUT/open.txt" 2>&1 || true
+    echo >&9; exec 9>&-
+    ok=1
+    wait "$it" || ok=0
+    grep -q '^HOLDING' "$OUT/intr.txt" || ok=0
+    if grep -Eq 'rf/s8|ls50000|wf/intr' "$OUT/open.txt"; then
+      echo "FAIL $tag interrupted calls left handles open:"; cat "$OUT/open.txt"; ok=0
+    fi
+    if [ "$ok" = 1 ]; then
+      echo "ok   $tag interrupted"
+    else
+      echo "FAIL $tag interrupted"; cat "$OUT/intr.txt"; ifail=1
+    fi
+  done
+done
+grep -q '^C>S CANCEL' "$OUT/requests.txt" || { echo "FAIL no CANCEL was sent"; ifail=1; }
+[ "$ifail" = 0 ] && echo "OK: every call interrupted on every dialect, no handle left open"
+[ "$ifail" = 0 ] || fail=1
 exit "$fail"
