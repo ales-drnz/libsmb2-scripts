@@ -133,6 +133,31 @@ trap 'kill "$proxy" 2>/dev/null || true; [ "${KEEP:-0}" = 1 ] || docker rm -f "$
 for i in $(seq 50); do grep -q '^listening' "$OUT/proxy.txt" && break; sleep 0.1; done
 PPORT="$(sed -n 's/^listening on 127.0.0.1:\([0-9]*\)$/\1/p' "$OUT/proxy.txt")"
 ifail=0
+# Round trips: a listing that fits in two replies is one compound of four
+# requests, and open_read one of two, its close another.
+frames_of() {  # <command...>: the requests it sent, "|" between compounds
+  local n0; n0="$(wc -l < "$OUT/requests.txt")"
+  "$@" >/dev/null || return 1
+  tail -n +"$((n0 + 1))" "$OUT/requests.txt" | python3 -c '
+import sys
+out, last = [], None
+for l in sys.stdin:
+    _, cmd, _, fr = l.split()
+    if cmd in ("NEGOTIATE", "SESSION_SETUP", "TREE_CONNECT", "TREE_DISCONNECT", "LOGOFF"):
+        continue
+    if last is not None and fr != last:
+        out.append("|")
+    out.append(cmd); last = fr
+print(" ".join(out))'
+}
+PRUN=("$T" "127.0.0.1:$PPORT" public 0x0311 0 0)
+got="$(frames_of "${PRUN[@]}" list ls2 "$OUT/got.tsv")"
+want="CREATE QUERY_DIRECTORY QUERY_DIRECTORY CLOSE"
+[ "$got" = "$want" ] || { echo "FAIL listing ls2 sent: $got (want $want)"; ifail=1; }
+got="$(frames_of "${PRUN[@]}" or rf/s8)"
+want="CREATE READ | CLOSE"
+[ "$got" = "$want" ] || { echo "FAIL open_read sent: $got (want $want)"; ifail=1; }
+[ "$ifail" = 0 ] && echo "ok   round trips of a listing and of open_read"
 for ver in 0x0210 0x0302 0x0311; do
   for mode in plain signed sealed; do
     sign=0; seal=0

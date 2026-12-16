@@ -933,6 +933,18 @@ wf_write_count_gt_sent	clean-error
 wf_close_fails	clean-error
 wf_only_create	timeout
 none_file_compound_311	accepted
+none_open_read_311	accepted
+or_create_fails	clean-error
+or_read_fails	clean-error
+or_read_eof_error	accepted
+or_read_dataoffset_58	clean-error
+or_read_datalen_gt_asked	clean-error
+or_separate_frames	accepted
+or_reversed	clean-error
+or_split_mid_read	accepted
+or_only_create	timeout
+or_pending_read	timeout
+or_low_credits	clean-error
 rf_202_e2big	clean-error
 od_create_fails	clean-error
 od_q1_cancelled	accepted
@@ -950,3 +962,5 @@ od_pending_q1	clean-error
 od_low_credits	accepted
 od_cancel_sent	accepted
 od_cancel_sent_create_fails	accepted
+od_close_fails	accepted
+od_again_create_fails	clean-error

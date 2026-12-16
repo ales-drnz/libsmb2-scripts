@@ -5,8 +5,10 @@
  * found in the LICENSE file.
  *
  * Checks the compounds of the patched libsmb2 against a real server
- * (run_samba.sh starts one): smb2_read_file / smb2_write_file against
- * smb2_open + smb2_pread / smb2_pwrite + smb2_close, and listings, which
+ * (run_samba.sh starts one): smb2_read_file / smb2_write_file /
+ * smb2_open_read against smb2_open + smb2_pread / smb2_pwrite + smb2_close
+ * (the handle smb2_open_read leaves open reads on and knows the size of
+ * the file), and listings, which
  * run_samba.sh compares with the share's directory on the host.
  *
  *   compound_test <host[:port]> <share> <version> <sign> <seal> <cmd> [args]
@@ -15,7 +17,8 @@
  *   rf <dir>              read_file of every file of <dir>, whole, in part,
  *                         at and past the end, against the handle API
  *   wf <dir>              write_file and its flags, read back
- *   err <dir>             what read_file and write_file refuse
+ *   err <dir>             what read_file, write_file and open_read refuse
+ *   or <file>             one open_read of 1000 bytes, then a close
  *   time_rf <n> <file>    n read_file, then n open + pread + close
  *   time_ls <n> <dir>     n listings
  *   time_wr <MiB> <file>  pwrite of MiB MiB in max_write requests: CPU, faults
@@ -80,6 +83,38 @@ static int classic_read(const char *path, uint64_t off, uint8_t *buf, uint32_t c
         return (int)done;
 }
 
+/* smb2_open_read() reads what smb2_read_file() read; its handle reads on
+ * from there, as the handle API does, and seeks to the size of the file. */
+static void or_one(const char *path, uint64_t size, uint64_t off, uint32_t count,
+                   const uint8_t *want, int want_rc)
+{
+        uint8_t *c = malloc(count ? count : 1), next[64], next_want[64];
+        struct smb2fh *fh = (struct smb2fh *)1;
+        uint64_t so = 0, sn = 0;
+        int rc, rn, rw;
+
+        rc = smb2_open_read(smb2, path, SMB2_OPEN_SHARE_DELETE, off, c, count, &fh, &so);
+        if (rc != want_rc || (rc > 0 && memcmp(c, want, rc)) ||
+            (rc >= 0 && (so != size || fh == NULL)) || (rc < 0 && fh != NULL)) {
+                FAIL("open_read %s @%" PRIu64 " +%u: rc=%d size=%" PRIu64 " fh=%p, "
+                     "read_file rc=%d (%s)", path, off, count, rc, so, (void *)fh,
+                     want_rc, rc < 0 ? smb2_get_error(smb2) : "");
+                if (rc < 0) fh = NULL;
+        }
+        if (fh != NULL && rc >= 0) {
+                rn = smb2_read(smb2, fh, next, sizeof next);
+                rw = classic_read(path, off + rc, next_want, sizeof next_want, &sn);
+                if (rn != rw || (rn > 0 && memcmp(next, next_want, rn)))
+                        FAIL("open_read %s @%" PRIu64 " +%u: the handle read on rc=%d, "
+                             "want %d", path, off, count, rn, rw);
+                if (smb2_lseek(smb2, fh, 0, SEEK_END, NULL) != (int64_t)size)
+                        FAIL("open_read %s: SEEK_END is not %" PRIu64, path, size);
+                if (smb2_close(smb2, fh) < 0)
+                        FAIL("open_read %s: close: %s", path, smb2_get_error(smb2));
+        }
+        free(c);
+}
+
 static void rf_one(const char *path, uint64_t size, uint64_t off, uint32_t count)
 {
         uint8_t *a = malloc(count ? count : 1), *b = malloc(count ? count : 1);
@@ -97,6 +132,7 @@ static void rf_one(const char *path, uint64_t size, uint64_t off, uint32_t count
                      ", handle API rc=%d size=%" PRIu64 " (%s)", path, off, count, ra, sa, rb,
                      sb, ra < 0 ? smb2_get_error(smb2) : "");
         }
+        or_one(path, size, off, count, a, ra);
  out:
         free(a);
         free(b);
@@ -225,7 +261,24 @@ static int cmd_err(const char *dir)
         if (rc != -E2BIG) FAIL("write_file max_write + 1: rc=%d", rc);
         rc = smb2_write_file(smb2, path, 0x80, 0, buf, 1, &sz);
         if (rc != -EINVAL) FAIL("write_file unknown flag: rc=%d", rc);
+        fh = (struct smb2fh *)1;
+        rc = smb2_open_read(smb2, path, 0, 0, buf, maxr + 1, &fh, &sz);
+        if (rc != -E2BIG || fh != NULL) FAIL("open_read max_read + 1: rc=%d", rc);
+        rc = smb2_open_read(smb2, path, 0x2, 0, buf, 1, &fh, &sz);
+        if (rc != -EINVAL || fh != NULL) FAIL("open_read unknown flag: rc=%d", rc);
+        rc = smb2_open_read(smb2, path, 0, 0, buf, 1, NULL, &sz);
+        if (rc != -EINVAL) FAIL("open_read no fh: rc=%d", rc);
+        snprintf(path, sizeof path, "%s/missing.bin", dir);
+        rc = smb2_open_read(smb2, path, 0, 0, buf, 10, &fh, &sz);
+        if (rc != -ENOENT || fh != NULL) FAIL("open_read missing: rc=%d", rc);
+        rc = smb2_open_read(smb2, dir, 0, 0, buf, 10, &fh, &sz);
+        printf("  open_read a directory: rc=%d %s\n", rc, smb2_get_error(smb2));
+        if (rc >= 0 || fh != NULL) FAIL("open_read a directory: rc=%d", rc);
         snprintf(path, sizeof path, "%s/lnk", dir);
+        rc = smb2_open_read(smb2, path, 0, 0, buf, 10, &fh, &sz);
+        printf("  open_read the link: rc=%d %s\n", rc, rc < 0 ? smb2_get_error(smb2) : "");
+        if (rc < 0 && rc != -ENOLINK) FAIL("open_read the link: rc=%d", rc);
+        if (fh) smb2_close(smb2, fh);
         rc = smb2_read_file(smb2, path, 0, buf, 10, &sz);
         printf("  read_file the link: rc=%d %s\n", rc, rc < 0 ? smb2_get_error(smb2) : "");
         if (rc < 0 && rc != -ENOLINK) FAIL("read_file the link: rc=%d", rc);
@@ -290,6 +343,14 @@ int main(int argc, char **argv)
         else if (!strcmp(cmd, "rf") && argc > 7) rc = cmd_rf(argv[7]);
         else if (!strcmp(cmd, "wf") && argc > 7) rc = cmd_wf(argv[7]);
         else if (!strcmp(cmd, "err") && argc > 7) rc = cmd_err(argv[7]);
+        else if (!strcmp(cmd, "or") && argc > 7) {
+                uint8_t b[1000];
+                struct smb2fh *fh = NULL;
+
+                rc = smb2_open_read(smb2, argv[7], 0, 0, b, sizeof b, &fh, NULL) < 0;
+                if (rc) FAIL("open_read %s: %s", argv[7], smb2_get_error(smb2));
+                if (fh) smb2_close(smb2, fh);
+        }
         else if (!strcmp(cmd, "time_rf") && argc > 8) {
                 int n = atoi(argv[7]), i;
                 uint8_t buf[4096];

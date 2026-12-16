@@ -1361,6 +1361,34 @@ C('rf_pending_read', 'R', READ, group=F,
   desc='read_file: the READ is answered STATUS_PENDING inside the compound and never again')
 C('rf_low_credits', 'RWd', QUERY_DIRECTORY, group=F, every_hdr=dict(credits=1),
   desc='every reply grants 1 credit: read_file and write_file refuse (-E2BIG)')
+C('none_open_read_311', 'P', group='baseline', ver=0x0311,
+  desc='well-behaved server, open_read and its handle on SMB 3.1.1 (control)')
+C('or_create_fails', 'P', CREATE, lambda r, q, c: r.error(ST_ACCESS_DENIED), group=F,
+  desc='open_read: the CREATE fails, the READ reports success')
+C('or_read_fails', 'P', READ, lambda r, q, c: r.error(ST_ACCESS_DENIED), group=F,
+  desc='open_read: the CREATE succeeds, the READ fails (the file closed apart)')
+C('or_read_eof_error', 'P', READ, lambda r, q, c: r.error(ST_EOF), group=F,
+  desc='open_read: the READ says END_OF_FILE (0 bytes, the file open)')
+C('or_read_dataoffset_58', 'P', READ, read_rep(off=0x58), nth=1, group=F,
+  desc='open_read: DataOffset 0x58 in the READ that ends the compound')
+C('or_read_datalen_gt_asked', 'P', READ, read_rep(data=lambda a: b'\xee' * (a + 100)), nth=3,
+  group=F, desc='open_read of 4096: DataLength 4196')
+C('or_separate_frames', 'P', CREATE, group=F,
+  frame=lambda p, c, parts, i: ([alone(x) for x in parts], None),
+  desc='open_read compound answered as two separate frames (legal)')
+C('or_reversed', 'P', CREATE, group=F,
+  frame=lambda p, c, parts, i: ([alone(x) for x in reversed(parts)], None),
+  desc='open_read compound answered in reverse order, separate frames')
+C('or_split_mid_read', 'P', CREATE, nth=4, group=F, frame=split_at(0.5),
+  desc='open_read of 300000: the reply cut in two TCP writes in the middle of the data')
+C('or_only_create', 'P', CREATE, group=F, wall=30,
+  frame=lambda p, c, parts, i: ([alone(parts[0])], 'stall'),
+  desc='open_read: the CREATE reply comes, then silence (timeout mid-compound)')
+C('or_pending_read', 'P', READ, group=F,
+  frame=pend_in_chain,
+  desc='open_read: the READ is answered STATUS_PENDING inside the compound and never again')
+C('or_low_credits', 'Pd', QUERY_DIRECTORY, group=F, every_hdr=dict(credits=1),
+  desc='every reply grants 1 credit: open_read refuses (-E2BIG)')
 C('wf_create_fails', 'W', CREATE, lambda r, q, c: r.error(ST_ACCESS_DENIED), group=F,
   desc='write_file: the CREATE fails, the WRITE and CLOSE report success')
 C('wf_write_fails', 'W', WRITE, lambda r, q, c: r.error(ST_ACCESS_DENIED), group=F,
@@ -1378,7 +1406,7 @@ C('rf_202_e2big', 'RWL', CREATE, group=F, ver=0x0202,
   desc='SMB 2.0.2: a read_file above 64 KiB is refused (-E2BIG), the rest goes')
 
 
-# ── the opendir compound (CREATE + QUERY_DIRECTORY x 2; patch_opendir_compound.py)
+# ── the opendir compound (CREATE + QUERY_DIRECTORY x 2 + CLOSE; patch_opendir_compound.py)
 O = 'opendir-compound'
 
 
@@ -1422,7 +1450,7 @@ C('od_q2_bad_offset', 'd', QUERY_DIRECTORY, qd(offset=40), nth=2, group=O,
   desc='opendir compound: OutputBufferOffset 40 in the second query')
 C('od_separate_frames', 'd', CREATE, group=O,
   frame=lambda p, c, parts, i: ([alone(x) for x in parts], None),
-  desc='opendir compound answered as three separate frames (legal)')
+  desc='opendir compound answered as four separate frames (legal)')
 C('od_reversed', 'd', CREATE, group=O,
   frame=lambda p, c, parts, i: ([alone(x) for x in reversed(parts)], None),
   desc='opendir compound answered in reverse order, separate frames')
@@ -1439,3 +1467,8 @@ C('od_low_credits', 'd', QUERY_DIRECTORY, group=O, every_hdr=dict(credits=1),
 C('od_cancel_sent', 'D', CREATE, group=O, desc='opendir_async_pdu freed once its compound is sent')
 C('od_cancel_sent_create_fails', 'D', CREATE, lambda r, q, c: r.error(ST_ACCESS_DENIED),
   group=O, desc='opendir_async_pdu freed once sent, and its CREATE fails')
+C('od_close_fails', 'd', CLOSE, lambda r, q, c: r.error(ST_ACCESS_DENIED), group=O,
+  desc='opendir compound: every entry came, the CLOSE fails (closed again apart)')
+C('od_again_create_fails', 'd', CREATE, lambda r, q, c: r.error(ST_ACCESS_DENIED), nth=2,
+  group=O, handlers={QUERY_DIRECTORY: h_qdir_script('dir', 'dir2', 'dir')},
+  desc='opendir compound: more entries than two replies, the CREATE of the listing again fails')

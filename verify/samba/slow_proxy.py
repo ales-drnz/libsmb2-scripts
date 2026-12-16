@@ -6,7 +6,8 @@
 interrupt_test.c: each server frame goes out in two halves, --half-ms
 apart, so a call interrupted halfway through its wait has read half of
 its reply. Requests go through at once; with --log, one line per request
-("C>S <command> mid=<message id>"), flushed as it passes.
+("C>S <command> mid=<message id> frame=<n>", the requests of one compound
+under one n), flushed as it passes.
 
     slow_proxy.py --listen 3446 --upstream 127.0.0.1:3445 --half-ms 300 \
         [--log requests.txt]
@@ -67,6 +68,7 @@ def main():
     upstream = (host, int(port))
     log = open(a.log, 'a', buffering=1) if a.log else None
     lock = threading.Lock()
+    nframe = [0]
 
     def to_server(c, s):
         try:
@@ -74,8 +76,9 @@ def main():
                 s.sendall(f)
                 if log:
                     with lock:
+                        nframe[0] += 1
                         for cmd, mid in commands(f):
-                            log.write('C>S %s mid=%d\n' % (cmd, mid))
+                            log.write('C>S %s mid=%d frame=%d\n' % (cmd, mid, nframe[0]))
         except OSError:
             pass
         finally:

@@ -20,6 +20,7 @@
  *   R read_file (1, 4096, 65536, 300000; across and past the end)
  *   W write_file (1, 4096, 70000)   L read_file on the link
  *   D opendir_async_pdu, its pdu freed once sent, then echo
+ *   P open_read (as R), then a read and a close on its handle
  * Exit code 0 whenever the library returned (errors are printed);
  * sanitizer reports abort the process.
  */
@@ -309,6 +310,33 @@ int main(int argc, char **argv)
                                         (void)x;
                                 }
                                 free(buf);
+                        }
+                        break; }
+                case 'P': {
+                        uint32_t sizes[] = {1, 4096, 65536, 300000, 100, 100};
+                        uint64_t offs[] = {0, 0, 0, 0, 299990, 400000};
+                        int i;
+                        for (i = 0; i < 6; i++) {
+                                uint8_t *buf = malloc(sizes[i]), more[100];
+                                struct smb2fh *ofh = NULL;
+                                uint64_t size = 0;
+                                rc = smb2_open_read(smb2, path, 0, offs[i], buf, sizes[i],
+                                                    &ofh, &size);
+                                printf("  open_read(%u@%" PRIu64 ") rc=%d size=%" PRIu64 " %s%s%s\n",
+                                       sizes[i], offs[i], rc, size,
+                                       rc < 0 ? smb2_get_error(smb2) : "",
+                                       rc > 0 && (uint32_t)rc > sizes[i] ? " OVERRUN-REPORTED" : "",
+                                       (rc >= 0) != (ofh != NULL) ? " HANDLE-MISMATCH" : "");
+                                if (rc > 0 && (uint32_t)rc <= sizes[i]) {
+                                        volatile uint8_t x = 0; int j;
+                                        for (j = 0; j < rc; j++) x ^= buf[j];
+                                        (void)x;
+                                }
+                                free(buf);
+                                if (ofh) {
+                                        rc = smb2_read(smb2, ofh, more, sizeof more); R("read_on", rc);
+                                        rc = smb2_close(smb2, ofh); R("close_on", rc);
+                                }
                         }
                         break; }
                 case 'W': {

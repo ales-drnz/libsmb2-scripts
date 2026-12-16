@@ -240,6 +240,25 @@ int main(int argc, char **argv)
                 disarm();
                 alive(what);
 
+                /* The handle the CREATE may have opened before the
+                 * token is closed: smbstatus sees no rf/s8. */
+                snprintf(what, sizeof(what), "open_read %s", when);
+                buf = malloc(chunk);
+                fh = NULL;
+                arm(ms);
+                t0 = now();
+                rc = smb2_open_read(smb2, "rf/s8", 0, 4096, buf, chunk, &fh,
+                                    NULL);
+                memset(buf, 0xa5, chunk);
+                free(buf);
+                interrupted(what, rc, t0);
+                if (fh) {
+                        FAIL("%s: a handle came back", what);
+                        smb2_close(smb2, fh);
+                }
+                disarm();
+                alive(what);
+
                 snprintf(what, sizeof(what), "write_file %s", when);
                 buf = malloc(chunk);
                 memset(buf, 0x5a, chunk);
