@@ -1,7 +1,8 @@
 # Every symbol a release binary may export: upstream's lib/libsmb2.syms at
 # the pinned commit, plus the functions the patches add (smb2_rename2,
 # smb2_rename2_async, smb2_open2, smb2_open2_async, smb2_open2_async_pdu,
-# smb2_read_file, smb2_read_file_async, smb2_scripts_release, smb2_utimes,
+# smb2_open_read, smb2_open_read_async, smb2_read_file, smb2_read_file_async,
+# smb2_scripts_release, smb2_set_interrupt_fd, smb2_utimes,
 # smb2_utimes_async, smb2_write_file, smb2_write_file_async).
 # It is the patched tree's lib/libsmb2.syms, which the build turns into the
 # export list of each linker.
@@ -144,6 +145,8 @@ smb2_open2_async_pdu
 smb2_open_async
 smb2_open_async_pdu
 smb2_open_async_with_oplock_or_lease
+smb2_open_read
+smb2_open_read_async
 smb2_opendir
 smb2_opendir_async
 smb2_opendir_async_pdu
@@ -184,6 +187,7 @@ smb2_set_authentication
 smb2_set_client_guid
 smb2_set_domain
 smb2_set_error
+smb2_set_interrupt_fd
 smb2_set_opaque
 smb2_set_oplock_or_lease_break_callback
 smb2_set_passthrough
