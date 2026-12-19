@@ -9,12 +9,12 @@
 **Changed**
 - The libraries are `libsmb2-r19`, on the same upstream commit as r18.
 - `patch_opendir_compound.py` sends the CLOSE in the listing's compound, after the CREATE and two QUERY_DIRECTORY: a small directory takes one round trip.
-- `verify/symbols.txt` lists `smb2_set_interrupt_fd` and `smb2_open_read`, which `dart_smb2` 0.6.1 binds.
+- `verify/symbols.txt` lists `smb2_set_interrupt_fd` and `smb2_open_read`, which `dart_smb2` 0.6.1 binds, and `verify/exports.txt` the three functions the patches add, `smb2_open_read_async` included.
 
 **Added**
 - `patch_wait_abort.py`: `smb2_set_interrupt_fd` lets a token on a descriptor end the sync call in progress, its requests left to complete as orphans.
 - `patch_file_compound.py`: `smb2_open_read` opens a file and reads its first part in one compound, and leaves the handle open for the rest.
-- `verify/samba/interrupt_test.c` interrupts every sync call on every dialect, at once and in the middle of a reply, and checks nothing stays open.
+- `verify/samba/interrupt_test.c` interrupts every sync call on every dialect, at once and in the middle of a reply, also with a CLOSE of an earlier call still in flight, and checks nothing stays open.
 - `verify/samba/slow_proxy.py` delays the replies and logs the frames, and `run_samba.sh` checks the round trips of a listing and of `smb2_open_read`.
 - `verify/hostile`: the cases of a listing whose CLOSE or second CREATE fails, and of `smb2_open_read` against broken, short and reordered replies.
 

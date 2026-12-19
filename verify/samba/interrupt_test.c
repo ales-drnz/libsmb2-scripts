@@ -105,6 +105,12 @@ static void disarm(void)
         smb2_set_interrupt_fd(smb2, -1, 0);
 }
 
+static void close_done(struct smb2_context *ctx, int status, void *data,
+                       void *cb_data)
+{
+        (void)ctx; (void)status; (void)data; (void)cb_data;
+}
+
 /* The call failed as interrupted, and soon. */
 static void interrupted(const char *what, int rc, double t0)
 {
@@ -351,6 +357,29 @@ int main(int argc, char **argv)
                 alive(what);
         }
 
+        /* A CLOSE an earlier call left in flight (as smb2_open_read does
+         * when its READ fails) is no CLOSE of the interrupted open: the
+         * handle the open's CREATE gets is still closed. */
+        fh = smb2_open(smb2, "wf/intr2", O_RDWR | O_CREAT);
+        if (fh == NULL) {
+                FAIL("open wf/intr2: %s", smb2_get_error(smb2));
+        } else {
+                struct smb2fh *opened;
+
+                if (smb2_close_async(smb2, fh, close_done, NULL) < 0) {
+                        FAIL("close_async: %s", smb2_get_error(smb2));
+                }
+                arm(half_ms / 2);
+                t0 = now();
+                opened = smb2_open(smb2, "rf/s8", O_RDONLY);
+                interrupted("open with a CLOSE in flight", opened == NULL ?
+                            smb2_get_nterror(smb2) == SMB2_STATUS_CANCELLED ?
+                            -ECANCELED : -EIO : 0, t0);
+                if (opened) smb2_close(smb2, opened);
+                disarm();
+                alive("open with a CLOSE in flight");
+        }
+
         /* Every orphan answered, and every CLOSE they queued with it. */
         alive("the orphans");
         alive("the orphans' closes");
@@ -358,6 +387,7 @@ int main(int argc, char **argv)
                 FAIL("stat at the end: %s", smb2_get_error(smb2));
         }
         smb2_unlink(smb2, "wf/intr");
+        smb2_unlink(smb2, "wf/intr2");
         if (failures == 0) {
                 printf("OK: every call interrupted, the connection kept\n");
         }
