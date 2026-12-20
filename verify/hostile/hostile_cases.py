@@ -419,6 +419,8 @@ C('read_dataoffset_58_padded', 'orc', READ,
   group=R, desc='DataOffset 0x58 with 8 padding bytes (legal for a server)')
 C('read_short_legit', 'orc', READ, read_rep(data=lambda a: b'\xee' * 7), nth=2, group=R,
   desc='asked 100: 7 bytes returned (a legal short read)')
+C('read_short_first', 'orc', READ, read_rep(data=lambda a: b'\xee' * 7), nth=1, group=R,
+  desc='first READ: 7 bytes of a larger file returned (a legal short read)')
 C('read_eof_error_body', 'orc', READ, lambda r, q, c: r.error(ST_EOF), nth=2, group=R,
   desc='STATUS_END_OF_FILE with the usual error body (legal)')
 C('read_eof_with_read_body', 'orc', READ, read_rep(status=ST_EOF), nth=2, group=R,

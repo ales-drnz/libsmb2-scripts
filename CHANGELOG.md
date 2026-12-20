@@ -17,6 +17,7 @@
 - `verify/samba/interrupt_test.c` interrupts every sync call on every dialect, at once and in the middle of a reply, also with a CLOSE of an earlier call still in flight, and checks nothing stays open.
 - `verify/samba/slow_proxy.py` delays the replies and logs the frames, and `run_samba.sh` checks the round trips of a listing and of `smb2_open_read`.
 - `verify/hostile`: the cases of a listing whose CLOSE or second CREATE fails, and of `smb2_open_read` against broken, short and reordered replies.
+- `verify/hostile`: `read_short_first`, a first READ that returns fewer bytes than the file has there, as a server may.
 
 ## [0.6.0] - 15-12-2026
 

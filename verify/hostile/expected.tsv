@@ -356,6 +356,7 @@ read_dataoffset_58	clean-error
 read_dataoffset_ff	clean-error
 read_dataoffset_58_padded	clean-error
 read_short_legit	accepted
+read_short_first	clean-error
 read_eof_error_body	accepted
 read_eof_with_read_body	clean-error
 read_eof_with_read_body_big	clean-error
