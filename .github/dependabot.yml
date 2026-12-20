@@ -16,6 +16,11 @@ updates:
     directory: /docker
     schedule:
       interval: weekly
+    # Linux and verify stay on ubuntu:20.04 for glibc 2.31: a new digest of
+    # the same release is welcome, a newer release is a choice for a release.
+    ignore:
+      - dependency-name: ubuntu
+        update-types: ['version-update:semver-major', 'version-update:semver-minor']
     groups:
       images:
         patterns: ['*']
