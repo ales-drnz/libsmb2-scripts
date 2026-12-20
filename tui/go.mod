@@ -7,7 +7,7 @@ go 1.24.0
 // runtime) and Lipgloss (styling). Everything else is transitive.
 require (
 	github.com/charmbracelet/bubbletea v1.3.11
-	github.com/charmbracelet/lipgloss v1.1.0
+	github.com/charmbracelet/lipgloss v1.1.1
 )
 
 require (
