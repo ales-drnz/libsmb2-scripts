@@ -39,7 +39,9 @@ build() { # <name> <flags...>
   done
   for p in "${pids[@]+"${pids[@]}"}"; do wait "$p"; done
   rm -f "$dir/libsmb2.a"; ar rcs "$dir/libsmb2.a" "$dir"/obj/*.o
-  "$CC" "${INC[@]}" "$@" "$HERE/harness.c" "$dir/libsmb2.a" -lcrypto -o "$dir/harness"
+  # --wrap=calloc: the allocation failures of harness ops X and Y.
+  "$CC" "${INC[@]}" "$@" "$HERE/harness.c" "$dir/libsmb2.a" -lcrypto -pthread \
+    -Wl,--wrap=calloc -o "$dir/harness"
   echo "built $dir/harness"
 }
 build asan -fsanitize=address,undefined -fno-sanitize-recover=undefined -g -O1 -fno-omit-frame-pointer

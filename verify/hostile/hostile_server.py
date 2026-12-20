@@ -523,6 +523,8 @@ class Conn:
             if not nxt:
                 break
             off = end
+        if reqs and reqs[0].cmd in case.get('drop', ()):
+            return True
         reps = []
         hit = None
         for q in reqs:

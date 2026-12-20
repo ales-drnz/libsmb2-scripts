@@ -21,17 +21,22 @@
  *   W write_file (1, 4096, 70000)   L read_file on the link
  *   D opendir_async_pdu, its pdu freed once sent, then echo
  *   P open_read (as R), then a read and a close on its handle
+ *   X opendir, interrupted with the 2nd orphan's allocation failing
+ *   Y an echo of its own that requeues once when it fails, then an open,
+ *     interrupted with the 3rd orphan's allocation failing (a 2nd round)
  * Exit code 0 whenever the library returned (errors are printed);
  * sanitizer reports abort the process.
  */
 #define _GNU_SOURCE
 #include <fcntl.h>
 #include <inttypes.h>
+#include <pthread.h>
 #include <signal.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <unistd.h>
 
 #include <smb2/smb2.h>
@@ -143,6 +148,67 @@ static int fixture(int create)
         smb2_disconnect_share(smb2);
         smb2_destroy_context(smb2);
         return 0;
+}
+
+/* X and Y: build_asan.sh links with -Wl,--wrap=calloc, and the n-th
+ * calloc of a struct sync_orphan (28 bytes: patch_wait_abort.py) after
+ * the interrupt is armed fails. Without the wrap they are skipped. */
+#define ORPHAN_SIZE 28
+extern void *__real_calloc(size_t n, size_t s) __attribute__((weak));
+static volatile int orphan_armed, orphan_seen, orphan_fail;
+
+void *__wrap_calloc(size_t n, size_t s)
+{
+        if (__atomic_load_n(&orphan_armed, __ATOMIC_SEQ_CST) && n * s == ORPHAN_SIZE &&
+            __atomic_add_fetch(&orphan_seen, 1, __ATOMIC_SEQ_CST) == orphan_fail) {
+                printf("  calloc of orphan %d fails\n", orphan_fail);
+                return NULL;
+        }
+        return __real_calloc(n, s);
+}
+
+static int interrupt_pipe[2];
+static const uint64_t interrupt_token = 0x5eed;
+
+static void *interrupter(void *arg)
+{
+        struct timespec ts = { 0, 300 * 1000 * 1000 };
+        (void)arg;
+        nanosleep(&ts, NULL);
+        __atomic_store_n(&orphan_armed, 1, __ATOMIC_SEQ_CST);
+        if (write(interrupt_pipe[1], &interrupt_token, sizeof(interrupt_token)) < 0) abort();
+        return NULL;
+}
+
+static int echo_requeued;
+
+static void echo_requeue_cb(struct smb2_context *smb2, int status,
+                            void *command_data, void *private_data)
+{
+        (void)command_data; (void)private_data;
+        printf("  echo_async status=%d\n", status);
+        if (status != 0 && !echo_requeued) {
+                echo_requeued = 1;
+                smb2_echo_async(smb2, echo_requeue_cb, NULL);
+        }
+}
+
+static int interrupt_start(struct smb2_context *smb2, int fail, pthread_t *th)
+{
+        if (!__real_calloc) { printf("  interrupt  skipped: no calloc wrap\n"); return -1; }
+        if (pipe(interrupt_pipe) < 0) return -1;
+        fcntl(interrupt_pipe[0], F_SETFL, O_NONBLOCK);
+        smb2_set_interrupt_fd(smb2, interrupt_pipe[0], interrupt_token);
+        orphan_seen = 0; orphan_armed = 0; orphan_fail = fail;
+        return pthread_create(th, NULL, interrupter, NULL);
+}
+
+static void interrupt_end(struct smb2_context *smb2, pthread_t th)
+{
+        pthread_join(th, NULL);
+        orphan_armed = 0;
+        smb2_set_interrupt_fd(smb2, -1, 0);
+        close(interrupt_pipe[0]); close(interrupt_pipe[1]);
 }
 
 static void opendir_never_cb(struct smb2_context *smb2, int status,
@@ -368,6 +434,26 @@ int main(int argc, char **argv)
                         smb2_free_pdu(smb2, pdu);
                         rc = smb2_echo(smb2); R("echo_after", rc);
                         rc = smb2_echo(smb2); R("echo_after2", rc);
+                        break; }
+                case 'X': {
+                        pthread_t th;
+                        struct smb2dir *d;
+                        if (interrupt_start(smb2, 2, &th) < 0) break;
+                        d = smb2_opendir(smb2, dir);
+                        printf("  opendir_x  rc=%d %s\n", d ? 0 : -1, d ? "" : smb2_get_error(smb2));
+                        if (d) smb2_closedir(smb2, d);
+                        interrupt_end(smb2, th);
+                        break; }
+                case 'Y': {
+                        pthread_t th;
+                        struct smb2fh *f;
+                        if (interrupt_start(smb2, 3, &th) < 0) break;
+                        echo_requeued = 0;
+                        smb2_echo_async(smb2, echo_requeue_cb, NULL);
+                        f = smb2_open(smb2, path, O_RDONLY);
+                        printf("  open_y     rc=%d %s\n", f ? 0 : -1, f ? "" : smb2_get_error(smb2));
+                        if (f) smb2_close(smb2, f);
+                        interrupt_end(smb2, th);
                         break; }
                 case 'u':
                         snprintf(path2, sizeof path2, "%s/gone.bin", dir);

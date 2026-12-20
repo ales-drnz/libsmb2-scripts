@@ -8,8 +8,9 @@ of harness.c), `cmd`/`nth` (which reply is malformed: the nth reply to that
 command on a connection; `when` narrows it further), then `rep` (edits the
 reply element), `frame` (replaces what goes on the wire for the frame that
 holds it) or `handlers` (replaces how a command is answered for the whole
-run). `ver` is the dialect the client is told to ask for (0: any; the
-server then picks 2.1).
+run). `drop` names commands whose requests are never answered. `ver` is
+the dialect the client is told to ask for (0: any; the server then picks
+2.1).
 """
 import os
 import struct
@@ -1474,3 +1475,15 @@ C('od_close_fails', 'd', CLOSE, lambda r, q, c: r.error(ST_ACCESS_DENIED), group
 C('od_again_create_fails', 'd', CREATE, lambda r, q, c: r.error(ST_ACCESS_DENIED), nth=2,
   group=O, handlers={QUERY_DIRECTORY: h_qdir_script('dir', 'dir2', 'dir')},
   desc='opendir compound: more entries than two replies, the CREATE of the listing again fails')
+
+
+# ── an interrupted sync call whose allocations fail ─────────────────────────
+# (harness ops X and Y: patch_wait_abort.py)
+I = 'interrupt'
+C('interrupt_oom_opendir', 'X', CREATE, group=I,
+  frame=lambda p, c, parts, i: ([], None),
+  desc='opendir compound never answered, interrupted: the 2nd orphan cannot be allocated')
+C('interrupt_oom_second_round', 'Y', CREATE, group=I, drop=(ECHO,),
+  frame=lambda p, c, parts, i: ([], None),
+  desc='open never answered, interrupted with an echo in flight whose callback queues another: '
+       'the orphan of that one cannot be allocated')

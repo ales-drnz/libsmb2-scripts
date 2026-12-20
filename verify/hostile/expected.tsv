@@ -965,3 +965,5 @@ od_cancel_sent	accepted
 od_cancel_sent_create_fails	accepted
 od_close_fails	accepted
 od_again_create_fails	clean-error
+interrupt_oom_opendir	clean-error
+interrupt_oom_second_round	clean-error
