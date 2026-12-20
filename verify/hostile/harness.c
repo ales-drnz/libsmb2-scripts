@@ -24,6 +24,8 @@
  *   X opendir, interrupted with the 2nd orphan's allocation failing
  *   Y an echo of its own that requeues once when it fails, then an open,
  *     interrupted with the 3rd orphan's allocation failing (a 2nd round)
+ *   Q fstat, interrupted, then an echo once its reply has come
+ *   K readlink, interrupted, then an echo once its reply has come
  * Exit code 0 whenever the library returned (errors are printed);
  * sanitizer reports abort the process.
  */
@@ -151,9 +153,10 @@ static int fixture(int create)
 }
 
 /* X and Y: build_asan.sh links with -Wl,--wrap=calloc, and the n-th
- * calloc of a struct sync_orphan (28 bytes: patch_wait_abort.py) after
- * the interrupt is armed fails. Without the wrap they are skipped. */
-#define ORPHAN_SIZE 28
+ * calloc of a struct sync_orphan (40 bytes on a 64-bit host:
+ * patch_wait_abort.py) after the interrupt is armed fails. Without the
+ * wrap they are skipped. */
+#define ORPHAN_SIZE 40
 extern void *__real_calloc(size_t n, size_t s) __attribute__((weak));
 static volatile int orphan_armed, orphan_seen, orphan_fail;
 
@@ -195,7 +198,7 @@ static void echo_requeue_cb(struct smb2_context *smb2, int status,
 
 static int interrupt_start(struct smb2_context *smb2, int fail, pthread_t *th)
 {
-        if (!__real_calloc) { printf("  interrupt  skipped: no calloc wrap\n"); return -1; }
+        if (fail && !__real_calloc) { printf("  interrupt  skipped: no calloc wrap\n"); return -1; }
         if (pipe(interrupt_pipe) < 0) return -1;
         fcntl(interrupt_pipe[0], F_SETFL, O_NONBLOCK);
         smb2_set_interrupt_fd(smb2, interrupt_pipe[0], interrupt_token);
@@ -209,6 +212,16 @@ static void interrupt_end(struct smb2_context *smb2, pthread_t th)
         orphan_armed = 0;
         smb2_set_interrupt_fd(smb2, -1, 0);
         close(interrupt_pipe[0]); close(interrupt_pipe[1]);
+}
+
+/* Q and K: the interrupted call's reply comes after it returned; an echo
+ * reads it, and LeakSanitizer sees what the orphan left. */
+static void echo_later(struct smb2_context *smb2)
+{
+        struct timespec ts = { 1, 500 * 1000 * 1000 };
+        int rc;
+        nanosleep(&ts, NULL);
+        rc = smb2_echo(smb2); R("echo_later", rc);
 }
 
 static void opendir_never_cb(struct smb2_context *smb2, int status,
@@ -454,6 +467,23 @@ int main(int argc, char **argv)
                         printf("  open_y     rc=%d %s\n", f ? 0 : -1, f ? "" : smb2_get_error(smb2));
                         if (f) smb2_close(smb2, f);
                         interrupt_end(smb2, th);
+                        break; }
+                case 'Q': {
+                        pthread_t th;
+                        struct smb2_stat_64 st;
+                        if (!fh || interrupt_start(smb2, 0, &th) < 0) break;
+                        rc = smb2_fstat(smb2, fh, &st); R("fstat_q", rc);
+                        interrupt_end(smb2, th);
+                        echo_later(smb2);
+                        break; }
+                case 'K': {
+                        pthread_t th;
+                        char buf[256];
+                        if (interrupt_start(smb2, 0, &th) < 0) break;
+                        snprintf(path2, sizeof path2, "%s/link", dir);
+                        rc = smb2_readlink(smb2, path2, buf, sizeof buf); R("readlink_k", rc);
+                        interrupt_end(smb2, th);
+                        echo_later(smb2);
                         break; }
                 case 'u':
                         snprintf(path2, sizeof path2, "%s/gone.bin", dir);

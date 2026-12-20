@@ -1487,3 +1487,18 @@ C('interrupt_oom_second_round', 'Y', CREATE, group=I, drop=(ECHO,),
   frame=lambda p, c, parts, i: ([], None),
   desc='open never answered, interrupted with an echo in flight whose callback queues another: '
        'the orphan of that one cannot be allocated')
+
+
+# (harness ops Q and K) an interrupted call whose reply comes a second later
+# with a warning status: the reply is parsed, and what libsmb2 allocated for
+# it is the orphan's to free
+def warn_late(r, q, c):
+    r.status = ST_BUFFER_OVERFLOW
+
+
+C('interrupt_qinfo_warning_late', 'oQ', QUERY_INFO, warn_late, group=I,
+  frame=lambda p, c, parts, i: ([1.0, nb(p)], None),
+  desc='fstat interrupted; its QUERY_INFO reply comes later with STATUS_BUFFER_OVERFLOW')
+C('interrupt_ioctl_warning_late', 'K', IOCTL, warn_late, group=I,
+  frame=lambda p, c, parts, i: ([1.0, nb(p)], None),
+  desc='readlink interrupted; its IOCTL reply comes later with STATUS_BUFFER_OVERFLOW')
