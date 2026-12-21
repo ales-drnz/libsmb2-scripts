@@ -6,6 +6,7 @@
 - `patch_wait_abort.py`: a sync call whose wait fails closes the connection and completes what is queued, keeping the result of a call that already finished; `smb2_connect_share()` and `smb2_disconnect_share()` start from cleared sync data, so a disconnect now waits for its reply; an interrupted call closes the handles it opened (on the tree they were opened on, a change notify and a share enumeration included), frees the reply data of its orphans, sends one CLOSE each, and leaves no orphan to a new connection.
 
 **Added**
+- `patch_tcp_keepalive.py`: the client's socket has TCP keepalive, the first probe after 60 seconds without traffic, then every 10 seconds, the connection given up after 3; a peer gone without a FIN is found in about 90 seconds.
 - `verify/hostile`: interrupt cases for an allocation that fails while a call is interrupted, and for orphan replies with a warning status.
 
 ## [0.6.1] - 20-12-2026
