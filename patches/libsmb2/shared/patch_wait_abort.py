@@ -39,7 +39,15 @@ A call on a context whose connection is gone (closed by a failed wait,
 or by patch_reply_stall_timeout.py) waited until the timeout check let
 it fail, a second or two with no timeout set. It now fails at once with
 "Not connected to a server"; a connect, whose socket is not there yet,
-waits as before.
+waits as before. A call whose requests completed before it waited, as
+when smb2_queue_pdu() could not encrypt them, keeps its result and its
+error.
+
+smb2_connect_share() and smb2_disconnect_share() share one sync_cb_data,
+which neither cleared: once a connect had completed, a disconnect
+returned at once with its requests queued and the connection open, and
+a connect on a context whose connection had gone returned before the
+session was set up. Both now clear it first, so both wait.
 
 smb2_set_interrupt_fd() gives the context a descriptor the wait polls
 beside the socket, and the token of the call in progress. The descriptor
@@ -59,8 +67,11 @@ a READ's destination, into which only what a reply half read has
 filled so far is copied, and what is still to be written of a request,
 copied whole (one sent already is left alone, as its buffers may be
 gone); each one stays queued until its reply is read, so the stream
-keeps its framing and the credits come back; each request of the call
-already sent gets a CANCEL; the PDU an open or an opendir holds stays
+keeps its framing and the credits come back, or, with smb2_set_timeout(),
+until its deadline, when it times out and is freed as any request (a
+CREATE answered later leaves its handle open); each request of the call
+sent whole gets a CANCEL, unless its reply has started to come, and one
+written only in part gets none; the PDU an open or an opendir holds stays
 the call's until it returns, then goes with its reply as the others
 do, or at once with the connection gone; a handle the call opened and
 would have closed (a CREATE with no CLOSE behind it, a listing cut
@@ -233,9 +244,14 @@ p.replace(
     "        if (!SMB2_VALID_SOCKET(smb2->fd) &&\n"
     "            smb2->connecting_fds_count == 0 &&\n"
     "            cb_data != &smb2->connect_cb_data) {\n"
-    "                smb2_set_error(smb2, \"Not connected to a server\");\n"
+    "                /* A call whose requests already completed, as when\n"
+    "                 * smb2_queue_pdu() could not encrypt them, keeps its\n"
+    "                 * result and its error. */\n"
+    "                if (!cb_data->is_finished) {\n"
+    "                        smb2_set_error(smb2, \"Not connected to a server\");\n"
+    "                }\n"
     "                sync_abort_pdus(smb2);\n"
-    "                return -1;\n"
+    "                return cb_data->is_finished ? 0 : -1;\n"
     "        }\n"
     "        rc = wait_for_reply_inner(smb2, cb_data);\n"
     "        if (rc < 0) {\n"
@@ -310,15 +326,19 @@ p.replace(
     " *\n"
     " * The requests of an interrupted call are left to complete without it,\n"
     " * as the server answers every request, cancelled or not (MS-SMB2\n"
-    " * 3.2.4.24): one already sent gets a CANCEL, each one stays queued until\n"
-    " * its reply is read, none is carried over to a new connection, and a\n"
-    " * handle the call opened, and would have closed or returned, is closed\n"
-    " * when the reply comes. Nothing of the caller is used once the call has\n"
-    " * returned: a read goes on into a buffer of its own, and what is still\n"
-    " * to be written of a request, the data of a write among it, is copied\n"
-    " * first. Every request queued when the token comes is taken as the\n"
-    " * call's, so keep no async request of your own (a notify, a pipelined\n"
-    " * read) in flight on a context whose calls you interrupt.\n"
+    " * 3.2.4.24): one sent whole gets a CANCEL, unless its reply has started\n"
+    " * to come, and one written only in part gets none. Each one stays\n"
+    " * queued until its reply is read or, with smb2_set_timeout(), until its\n"
+    " * deadline passes, when it times out as any request does and is freed:\n"
+    " * a CREATE answered after that leaves its handle open. None is carried\n"
+    " * over to a new connection, and a handle the call opened, and would\n"
+    " * have closed or returned, is closed when the reply comes. Nothing of\n"
+    " * the caller is used once the call has returned: a read goes on into a\n"
+    " * buffer of its own, and what is still to be written of a request, the\n"
+    " * data of a write among it, is copied first. Every request queued when\n"
+    " * the token comes is taken as the call's, so keep no async request of\n"
+    " * your own (a notify, a pipelined read) in flight on a context whose\n"
+    " * calls you interrupt.\n"
     " *\n"
     " * Should memory run out as the call is interrupted, it fails as a wait\n"
     " * that failed: its requests complete and the connection is closed.\n"
@@ -1235,4 +1255,49 @@ p.replace(
     "            smb2_status != SMB2_STATUS_CANCELLED) {\n",
 )
 
-p.done("Patched: a failed wait completes what is queued, an interrupt orphans a sync call (libsmb2.h, libsmb2-private.h, sync.c, socket.c, smb2-share-enum.c, libsmb2.c, pdu.c)")
+# smb2_connect_share() and smb2_disconnect_share() share connect_cb_data:
+# cleared before each call, a disconnect after a connect waits for its
+# replies, and a connect after a lost connection for its session.
+p.replace(
+    "lib/sync.c",
+    "        cb_data = &smb2->connect_cb_data;\n"
+    "\trc = smb2_connect_share_async(smb2, server, share, user, sync_connect_cb, cb_data);\n",
+    "        cb_data = &smb2->connect_cb_data;\n"
+    "        /* dart_smb2: cleared, as is_finished stays set from the last\n"
+    "         * connect or disconnect (see patch_wait_abort.py). */\n"
+    "        memset(cb_data, 0, sizeof(*cb_data));\n"
+    "\trc = smb2_connect_share_async(smb2, server, share, user, sync_connect_cb, cb_data);\n",
+)
+p.replace(
+    "lib/sync.c",
+    "        cb_data = &smb2->connect_cb_data;\n"
+    "\n"
+    "\trc = smb2_disconnect_share_async(smb2, sync_connect_cb, cb_data);\n",
+    "        cb_data = &smb2->connect_cb_data;\n"
+    "        /* dart_smb2: cleared, as is_finished stays set from the last\n"
+    "         * connect or disconnect (see patch_wait_abort.py). */\n"
+    "        memset(cb_data, 0, sizeof(*cb_data));\n"
+    "\n"
+    "\trc = smb2_disconnect_share_async(smb2, sync_connect_cb, cb_data);\n",
+)
+
+# The wait checks the interrupt descriptor for POLLNVAL, which compat.h
+# does not define where it provides poll() (Amiga/AROS, PS2, Xbox,
+# Wii/GC/NDS); the poll() of compat.c never reports it.
+p.replace(
+    "lib/compat.h",
+    "#ifndef ECANCELED\n"
+    "#define ECANCELED 125\n"
+    "#endif\n",
+    "/* dart_smb2: the wait polls for it (see patch_wait_abort.py); the\n"
+    " * poll() of compat.c never reports it. */\n"
+    "#ifndef POLLNVAL\n"
+    "#define POLLNVAL    0x0020    /* Invalid request: fd not open */\n"
+    "#endif\n"
+    "\n"
+    "#ifndef ECANCELED\n"
+    "#define ECANCELED 125\n"
+    "#endif\n",
+)
+
+p.done("Patched: a failed wait completes what is queued, an interrupt orphans a sync call (libsmb2.h, libsmb2-private.h, sync.c, socket.c, smb2-share-enum.c, libsmb2.c, pdu.c, compat.h)")

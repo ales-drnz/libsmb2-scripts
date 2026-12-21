@@ -291,12 +291,12 @@ tree_disconnect_structsize_65535	accepted
 tree_disconnect_structsize_plus2	accepted
 tree_disconnect_structsize_error9	accepted
 tree_disconnect_body_cut_to_4	accepted
-tree_disconnect_body_cut_to_1	accepted
-tree_disconnect_header_only	accepted
-tree_disconnect_error_status_success_body	accepted
+tree_disconnect_body_cut_to_1	timeout
+tree_disconnect_header_only	timeout
+tree_disconnect_error_status_success_body	timeout
 tree_disconnect_success_status_error_body	accepted
-tree_disconnect_warning_status_error_body	accepted
-tree_disconnect_info_status_0x40000000	accepted
+tree_disconnect_warning_status_error_body	clean-error
+tree_disconnect_info_status_0x40000000	clean-error
 tree_disconnect_junk_tail	accepted
 error_bytecount_ffffffff_1	clean-error
 error_bytecount_7fffffff_1	clean-error
@@ -888,7 +888,7 @@ silence_at_read	unbounded	harness clock: the read returns its timeout after the 
 close_at_read	clean-error
 close_mid_reply_read	clean-error
 slow_bytes_read	accepted
-silence_at_write	timeout
+silence_at_write	unbounded	harness clock: the two writes, the close and the disconnect each wait out their timeout, past the wall clock of the case
 close_at_write	clean-error
 close_mid_reply_write	clean-error
 slow_bytes_write	accepted
