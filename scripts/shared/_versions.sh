@@ -14,9 +14,10 @@
 # from the server's challenge, so a server whose clock is off no longer
 # refuses the session (42ae6b4); SHA-256 over whole blocks (43095d9); the
 # decoded replies aligned without "long double" (1b25883); and
-# SMB2_MAX_VECTORS, the most queued PDUs one writev() sends, settable by
-# the build and 32 by default (eb25fe7, 736b9eb). None of the local
-# patches was taken; the rest is libdcerpc, which is not built here.
+# SMB2_MAX_VECTORS, the most io vectors one request, or one compound of
+# them, is sent with or read into, settable by the build and 32 by default
+# (eb25fe7, 736b9eb; it was 256). None of the local patches was taken; the
+# rest is libdcerpc, which is not built here.
 #
 # By 6923153 upstream had taken two more of the local
 # patches: the decoded replies aligned as calloc() returns them (76851db),
