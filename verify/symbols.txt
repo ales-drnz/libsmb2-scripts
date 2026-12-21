@@ -86,6 +86,13 @@ smb2_pread_async
 smb2_stat_async
 smb2_statvfs_async
 smb2_echo_async
+smb2_opendir_async
+smb2_open2_async
+smb2_open_read_async
+smb2_read_file_async
+smb2_close_async
+smb2_pwrite_async
+smb2_write_file_async
 smb2_close_context
 
 # Server-side copy
