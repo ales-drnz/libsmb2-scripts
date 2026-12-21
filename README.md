@@ -285,7 +285,7 @@ Every patch is a Python script with a docstring that says why it exists. It find
 | `patch_truncate_non_directory.py` | shared | makes `truncate` fail on a directory |
 | `patch_unlink_mkdir_status.py` | shared | makes `unlink` and `mkdir` record the NT status of a CLOSE that fails after their CREATE succeeded |
 | `patch_utimes.py` | shared | adds `smb2_utimes()`, behind `dart_smb2`'s `setFileTimes` |
-| `patch_wait_abort.py` | shared | closes the connection and completes every queued request when the wait of a sync call fails, so `smb2_destroy_context()` no longer runs callbacks on data freed long before, and fails a call on a closed connection at once; `smb2_set_interrupt_fd()` ends a sync call, its requests left to complete as orphans |
+| `patch_wait_abort.py` | shared | closes the connection and completes every queued request when the wait of a sync call fails, or when the connection fails after its reply came, so `smb2_destroy_context()` no longer runs callbacks on data freed long before, and fails a call on a closed connection at once; `smb2_set_interrupt_fd()` ends a sync call, its requests left to complete as orphans |
 | `patch_windows_headers.py` | windows | builds with llvm-mingw's headers |
 | `patch_windows_sockets.py` | windows | keeps 64-bit socket handles whole |
 
