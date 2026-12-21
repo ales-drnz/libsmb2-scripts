@@ -1,3 +1,13 @@
+## [Unreleased]
+
+### All platforms
+**Changed**
+- The libraries are built from upstream master 399f686 (libsmb2-7.0.0-80): the NTLMv2 timestamp is taken from the server's challenge, so a server whose clock is off no longer refuses the session; SHA-256 runs over whole blocks; `SMB2_MAX_VECTORS` can be set by the build and is 32 by default.
+- `patch_wait_abort.py`: a sync call whose wait fails closes the connection and completes what is queued, keeping the result of a call that already finished; `smb2_connect_share()` and `smb2_disconnect_share()` start from cleared sync data, so a disconnect now waits for its reply; an interrupted call closes the handles it opened (on the tree they were opened on, a change notify and a share enumeration included), frees the reply data of its orphans, sends one CLOSE each, and leaves no orphan to a new connection.
+
+**Added**
+- `verify/hostile`: interrupt cases for an allocation that fails while a call is interrupted, and for orphan replies with a warning status.
+
 ## [0.6.1] - 20-12-2026
 
 ### Windows

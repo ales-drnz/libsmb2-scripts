@@ -9,8 +9,16 @@
 # it directly.
 
 # ── libsmb2 ──────────────────────────────────────────────────────────────────
-# Pinned to upstream master at 2026-12-14 (libsmb2-7.0.0-57-g6923153).
-# Since the previous pin (e839cf0) upstream took two more of the local
+# Pinned to upstream master at 2026-12-18 (libsmb2-7.0.0-80-g399f686).
+# Since the previous pin (6923153) upstream added the NTLMv2 timestamp taken
+# from the server's challenge, so a server whose clock is off no longer
+# refuses the session (42ae6b4); SHA-256 over whole blocks (43095d9); the
+# decoded replies aligned without "long double" (1b25883); and
+# SMB2_MAX_VECTORS, the most queued PDUs one writev() sends, settable by
+# the build and 32 by default (eb25fe7, 736b9eb). None of the local
+# patches was taken; the rest is libdcerpc, which is not built here.
+#
+# By 6923153 upstream had taken two more of the local
 # patches: the decoded replies aligned as calloc() returns them (76851db),
 # and a compound reply that skips one element, not the chain, without
 # freeing a receive buffer twice (c8d4f05, 6923153). Those patches are
@@ -34,16 +42,16 @@
 # On bump: update LIBSMB2_COMMIT + LIBSMB2_TARBALL_SHA256 (sha256sum of the
 # GitHub codeload tarball), re-run every patch (they fail loudly if an anchor
 # drifted), and rebuild all platforms.
-export LIBSMB2_COMMIT="${LIBSMB2_COMMIT:-6923153c5ee8feb054649b1dbd02d5d70c24e33b}"
-export LIBSMB2_TARBALL_SHA256="${LIBSMB2_TARBALL_SHA256:-4850545d208e72f2d53df5b53ecb12ce1cdeedc17570535435bda3124619b5d3}"
+export LIBSMB2_COMMIT="${LIBSMB2_COMMIT:-399f6861465a6986fe747ba09e97c09328b80f57}"
+export LIBSMB2_TARBALL_SHA256="${LIBSMB2_TARBALL_SHA256:-f2e172180e5c0f799424faca41d11ba408a9284787125c77c031f554faa78b70}"
 
 # Human-readable marker of what the commit is (informational only —
 # the commit hash above is what the build actually uses).
-export LIBSMB2_VERSION="${LIBSMB2_VERSION:-7.0.0+git20261214.6923153}"
+export LIBSMB2_VERSION="${LIBSMB2_VERSION:-7.0.0+git20261218.399f686}"
 
 # Numeric form for Apple bundle versions (CFBundleShortVersionString):
-# `git describe` of the pin is libsmb2-7.0.0-57-g6923153.
-export LIBSMB2_BUNDLE_VERSION="${LIBSMB2_BUNDLE_VERSION:-7.0.57}"
+# `git describe` of the pin is libsmb2-7.0.0-80-g399f686.
+export LIBSMB2_BUNDLE_VERSION="${LIBSMB2_BUNDLE_VERSION:-7.0.80}"
 
 # ── OpenSSL ──────────────────────────────────────────────────────────────────
 # libcrypto for libsmb2's signing and sealing (AES-128/256-GCM, AES-128-CCM,
