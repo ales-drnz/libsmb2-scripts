@@ -1,6 +1,9 @@
 ## [0.7.1] - 22-12-2026
 
 ### All platforms
+**Changed**
+- The libraries are built with OpenSSL 3.5.10 instead of 3.5.9.
+
 **Fixed**
 - `patch_utimes.py`: the three requests of `smb2_utimes()` share one state that is freed when the last of them completes. A line that stalled in the middle of the reply had the timeout free it under the request being read.
 - `patch_echo_sessionless.py`: a reply to an ECHO that has timed out no longer closes an encrypted connection; only `smb2_echo_async()` sends outside the session, not a raw `smb2_cmd_echo_async()`, whose compound would go out in the clear with it; an interim reply in the clear is refused; and libsmb2's own server answers an ECHO that has no session.

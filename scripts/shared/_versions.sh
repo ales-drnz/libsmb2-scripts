@@ -66,8 +66,8 @@ export LIBSMB2_BUNDLE_VERSION="${LIBSMB2_BUNDLE_VERSION:-7.0.94}"
 # tarball is the one GitHub serves for the openssl-<version> release, checked
 # against the SHA-256 OpenSSL publishes beside it. Apache-2.0: its LICENSE.txt
 # ships with the binaries (licenses/openssl/).
-export OPENSSL_VERSION="${OPENSSL_VERSION:-3.5.9}"
-export OPENSSL_TARBALL_SHA256="${OPENSSL_TARBALL_SHA256:-603f5602e2eef00d77fbd429d34dcd5822bb301757a1bc9cdb24c670f1eb859a}"
+export OPENSSL_VERSION="${OPENSSL_VERSION:-3.5.10}"
+export OPENSSL_TARBALL_SHA256="${OPENSSL_TARBALL_SHA256:-809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03}"
 
 # ── Android NDK ──────────────────────────────────────────────────────────────
 # The NDK build_libsmb2_android.sh builds with, kept equal to Flutter's
