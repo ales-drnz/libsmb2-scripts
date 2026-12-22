@@ -2,52 +2,12 @@
 # All rights reserved.
 # Use of this source code is governed by BSD 3-Clause license that can be found in the LICENSE file.
 
-"""Complete what is queued when the wait of a sync call fails.
+"""Let another thread interrupt a sync call, and keep the connection up.
 
-A sync call that gave up waiting (smb2_service() failed on a reply it
-could not parse, poll() failed, the connection never came) left its PDUs
-queued and returned, their callbacks still pointing at the data of the
-call. smb2_destroy_context() later completed every PDU it found with
-SMB2_STATUS_SHUTDOWN, and some of those callbacks read data the call had
-freed: smb2_request_resume_key(), smb2_copychunk() and
-smb2_server_side_copy() free their sync_cb_data while their IOCTL is
-still queued, and a QUERY_DIRECTORY that smb2_opendir() queued for more
-entries calls back into the sync_cb_data the failed call freed. A PDU
-whose reply had started to arrive stayed in smb2->pdu, completed by
-smb2_destroy_context() but freed without its callback by the header of
-the next reply. And the connection stayed open: after a reply it could
-not parse, the next call read the rest of it as a new reply.
-
-wait_for_reply() now closes the connection when the wait fails, then
-completes every queued PDU with SMB2_STATUS_SHUTDOWN, the async requests
-in flight on the context among them, while the data their callbacks
-reach is that of the call that is failing. It closes it whatever is
-queued: after a reply that could not be parsed nothing tells where the
-next one starts, and the requests completed may still be answered. The
-error the caller reads stays the one of the failure; callbacks that
-queue for ever are cut short after 1024 of them. When smb2_service()
-fails after the reply of the call was processed, the call returns its
-result, but the stream is out of step: the connection closes and what
-is queued completes then too, where it used to stay open for the next
-call to read the rest as a reply of its own. A call whose
-callback has run this way frees its own data in place of leaving it to
-a callback that will not come again, as smb2_close() already did. stat,
-fstat and statvfs do the same upstream since c94a9e1 and are left as
-they are.
-
-A call on a context whose connection is gone (closed by a failed wait,
-or by patch_reply_stall_timeout.py) waited until the timeout check let
-it fail, a second or two with no timeout set. It now fails at once with
-"Not connected to a server"; a connect, whose socket is not there yet,
-waits as before. A call whose requests completed before it waited, as
-when smb2_queue_pdu() could not encrypt them, keeps its result and its
-error.
-
-smb2_connect_share() and smb2_disconnect_share() share one sync_cb_data,
-which neither cleared: once a connect had completed, a disconnect
-returned at once with its requests queued and the connection open, and
-a connect on a context whose connection had gone returned before the
-session was set up. Both now clear it first, so both wait.
+What a failed wait does is upstream's since 1dc79e3 and becde82: it closes
+the connection and completes every queued PDU with SMB2_STATUS_SHUTDOWN
+(sync_abort_pdus()). An interrupted wait has to leave the connection up,
+which is what this patch adds.
 
 smb2_set_interrupt_fd() gives the context a descriptor the wait polls
 beside the socket, and the token of the call in progress. The descriptor
@@ -109,7 +69,7 @@ still holds, which it frees as it returns; the call still returns
 -ECANCELED, its error saying why.
 
 No orphan outlives its connection: those a connection gone in other
-ways leaves (smb2_disconnect_share(), patch_reply_stall_timeout.py) are
+ways leaves (smb2_disconnect_share(), a reply that stalled) are
 freed by the next smb2_connect_async(), with a reply half read on that
 connection, so a new connection neither sends them nor matches its
 replies to them, as it could once its message ids start at 0 again (a
@@ -128,171 +88,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 from _patchlib import Patch  # noqa: E402
 
 
-p = Patch(sys.argv[1], sentinel=("lib/sync.c", "sync_abort_pdus"))
-
-# ── wait_for_reply() becomes the wait and what follows a failed one ──────────
-p.replace(
-    "lib/sync.c",
-    "static int wait_for_reply(struct smb2_context *smb2,\n"
-    "                          struct sync_cb_data *cb_data)\n"
-    "{\n"
-    "        time_t t = time(NULL);\n",
-    "/* dart_smb2: complete every queued PDU with SMB2_STATUS_SHUTDOWN, as\n"
-    " * smb2_destroy_context() does, and keep the error of the failure that\n"
-    " * led here (see patch_wait_abort.py). A PDU its caller frees is left to\n"
-    " * it. The connection is closed first, whatever is queued: after a reply\n"
-    " * that could not be parsed nothing tells where the next one starts, and\n"
-    " * the requests completed here may still be answered. A callback that\n"
-    " * queues for ever is cut short: past SYNC_ABORT_CALLBACKS callbacks, what\n"
-    " * is left is freed without them. */\n"
-    "#define SYNC_ABORT_CALLBACKS 1024\n"
-    "\n"
-    "static void sync_abort_pdus(struct smb2_context *smb2)\n"
-    "{\n"
-    "        char *error = strdup(smb2_get_error(smb2));\n"
-    "        int nterror = smb2->nterror;\n"
-    "        int calls = 0;\n"
-    "\n"
-    "        if (SMB2_VALID_SOCKET(smb2->fd)) {\n"
-    "                smb2_close_context(smb2);\n"
-    "        }\n"
-    "        while (smb2->outqueue || smb2->pdu || smb2->next_pdu ||\n"
-    "               smb2->waitqueue) {\n"
-    "                while (smb2->outqueue) {\n"
-    "                        struct smb2_pdu *pdu = smb2->outqueue;\n"
-    "                        struct smb2_pdu *p;\n"
-    "\n"
-    "                        smb2->outqueue = pdu->next;\n"
-    "                        for (p = pdu; p; p = p->next_compound) {\n"
-    "                                if (p->cb &&\n"
-    "                                    calls++ < SYNC_ABORT_CALLBACKS) {\n"
-    "                                        p->cb(smb2, SMB2_STATUS_SHUTDOWN,\n"
-    "                                              NULL, p->cb_data);\n"
-    "                                }\n"
-    "                        }\n"
-    "                        if (!pdu->caller_frees_pdu) {\n"
-    "                                smb2_free_pdu(smb2, pdu);\n"
-    "                        }\n"
-    "                }\n"
-    "                if (smb2->pdu) {\n"
-    "                        struct smb2_pdu *pdu = smb2->pdu;\n"
-    "\n"
-    "                        smb2->pdu = NULL;\n"
-    "                        if (pdu_on_list(smb2->waitqueue, pdu)) {\n"
-    "                                continue;\n"
-    "                        }\n"
-    "                        if (pdu->cb &&\n"
-    "                            calls++ < SYNC_ABORT_CALLBACKS) {\n"
-    "                                pdu->cb(smb2, SMB2_STATUS_SHUTDOWN, NULL,\n"
-    "                                        pdu->cb_data);\n"
-    "                        }\n"
-    "                        if (!pdu->caller_frees_pdu) {\n"
-    "                                smb2_free_pdu(smb2, pdu);\n"
-    "                        }\n"
-    "                }\n"
-    "                if (smb2->next_pdu) {\n"
-    "                        struct smb2_pdu *pdu = smb2->next_pdu;\n"
-    "\n"
-    "                        smb2->next_pdu = NULL;\n"
-    "                        if (pdu_on_list(smb2->waitqueue, pdu)) {\n"
-    "                                continue;\n"
-    "                        }\n"
-    "                        if (pdu->cb &&\n"
-    "                            calls++ < SYNC_ABORT_CALLBACKS) {\n"
-    "                                pdu->cb(smb2, SMB2_STATUS_SHUTDOWN, NULL,\n"
-    "                                        pdu->cb_data);\n"
-    "                        }\n"
-    "                        if (!pdu->caller_frees_pdu) {\n"
-    "                                smb2_free_pdu(smb2, pdu);\n"
-    "                        }\n"
-    "                }\n"
-    "                while (smb2->waitqueue) {\n"
-    "                        struct smb2_pdu *pdu = smb2->waitqueue;\n"
-    "\n"
-    "                        smb2->waitqueue = pdu->next;\n"
-    "                        if (pdu->cb &&\n"
-    "                            calls++ < SYNC_ABORT_CALLBACKS) {\n"
-    "                                pdu->cb(smb2, SMB2_STATUS_SHUTDOWN, NULL,\n"
-    "                                        pdu->cb_data);\n"
-    "                        }\n"
-    "                        if (!pdu->caller_frees_pdu) {\n"
-    "                                smb2_free_pdu(smb2, pdu);\n"
-    "                        }\n"
-    "                }\n"
-    "        }\n"
-    "        smb2_free_iovector(smb2, &smb2->in);\n"
-    "        smb2->in.num_done = 0;\n"
-    "        if (error) {\n"
-    "                smb2_set_error(smb2, \"%s\", error);\n"
-    "                free(error);\n"
-    "        }\n"
-    "        smb2->nterror = nterror;\n"
-    "}\n"
-    "\n"
-    "static int wait_for_reply_inner(struct smb2_context *smb2,\n"
-    "                                struct sync_cb_data *cb_data);\n"
-    "\n"
-    "/* dart_smb2: the wait of a sync call. A call on a connection that is\n"
-    " * gone fails at once, and a wait that fails completes what is queued, as\n"
-    " * does one whose connection fails after the reply of the call came: the\n"
-    " * call returns its result (see patch_wait_abort.py). */\n"
-    "static int wait_for_reply(struct smb2_context *smb2,\n"
-    "                          struct sync_cb_data *cb_data)\n"
-    "{\n"
-    "        int rc;\n"
-    "\n"
-    "        if (!SMB2_VALID_SOCKET(smb2->fd) &&\n"
-    "            smb2->connecting_fds_count == 0 &&\n"
-    "            cb_data != &smb2->connect_cb_data) {\n"
-    "                /* A call whose requests already completed, as when\n"
-    "                 * smb2_queue_pdu() could not encrypt them, keeps its\n"
-    "                 * result and its error. */\n"
-    "                if (!cb_data->is_finished) {\n"
-    "                        smb2_set_error(smb2, \"Not connected to a server\");\n"
-    "                }\n"
-    "                sync_abort_pdus(smb2);\n"
-    "                return cb_data->is_finished ? 0 : -1;\n"
-    "        }\n"
-    "        rc = wait_for_reply_inner(smb2, cb_data);\n"
-    "        if (rc < 0) {\n"
-    "                sync_abort_pdus(smb2);\n"
-    "        }\n"
-    "        return rc;\n"
-    "}\n"
-    "\n"
-    "static int wait_for_reply_inner(struct smb2_context *smb2,\n"
-    "                                struct sync_cb_data *cb_data)\n"
-    "{\n"
-    "        time_t t = time(NULL);\n",
-)
-
-# ── the calls that left their data to the callback ───────────────────────────
-# A call whose callback has run frees its data at `out`, as smb2_close().
-p.replace(
-    "lib/sync.c",
-    "        if (rc < 0) {\n"
-    "                cb_data->status = SMB2_STATUS_CANCELLED;\n"
-    "                return rc;\n",
-    "        if (rc < 0) {\n"
-    "                if (cb_data->is_finished) {\n"
-    "                        goto out;\n"
-    "                }\n"
-    "                cb_data->status = SMB2_STATUS_CANCELLED;\n"
-    "                return rc;\n",
-    count=17,
-)
-p.replace(
-    "lib/sync.c",
-    "                cb_data->status = SMB2_STATUS_CANCELLED;\n"
-    "                return NULL;\n",
-    "                if (cb_data->is_finished) {\n"
-    "                        free(cb_data);\n"
-    "                        return NULL;\n"
-    "                }\n"
-    "                cb_data->status = SMB2_STATUS_CANCELLED;\n"
-    "                return NULL;\n",
-    count=2,
-)
+p = Patch(sys.argv[1], sentinel=("lib/sync.c", "sync_orphan_pdus"))
 
 # ── interruptible sync calls: the API ────────────────────────────────────────
 p.replace(
@@ -415,10 +211,8 @@ p.replace(
 p.replace(
     "lib/sync.c",
     "static int wait_for_reply_inner(struct smb2_context *smb2,\n"
-    "                                struct sync_cb_data *cb_data);\n",
-    "static int wait_for_reply_inner(struct smb2_context *smb2,\n"
-    "                                struct sync_cb_data *cb_data);\n"
-    "\n"
+    "                                struct sync_cb_data *cb_data)\n"
+    "{\n",
     "/* dart_smb2: interruptible sync calls (see patch_wait_abort.py). */\n"
     "int smb2_set_interrupt_fd(struct smb2_context *smb2, t_socket fd,\n"
     "                          uint64_t token)\n"
@@ -869,7 +663,6 @@ p.replace(
     "                return;\n"
     "        }\n"
     "        smb2_free_iovector(smb2, &smb2->in);\n"
-    "        smb2->in.num_done = 0;\n"
     "        /* A round makes orphans of all the members of a compound or of\n"
     "         * none, so its first member tells. */\n"
     "        for (pdu = smb2->outqueue; pdu; pdu = next) {\n"
@@ -956,7 +749,11 @@ p.replace(
     "        }\n"
     "        sync_abort_pdus(smb2);\n"
     "        return 1;\n"
-    "}\n",
+    "}\n"
+    "\n"
+    "static int wait_for_reply_inner(struct smb2_context *smb2,\n"
+    "                                struct sync_cb_data *cb_data)\n"
+    "{\n",
 )
 
 # A sync call that owns its PDU (an open, an opendir) leaves it once it is
@@ -1013,20 +810,14 @@ p.replace(
 # A wait that was interrupted leaves the orphans queued.
 p.replace(
     "lib/sync.c",
-    "        rc = wait_for_reply_inner(smb2, cb_data);\n"
-    "        if (rc < 0) {\n"
-    "                sync_abort_pdus(smb2);\n"
-    "        }\n"
-    "        return rc;\n",
-    "        rc = wait_for_reply_inner(smb2, cb_data);\n"
-    "        if (rc == 1) {\n"
     "                sync_abort_pdus(smb2);\n"
     "                return 0;\n"
     "        }\n"
-    "        if (rc < 0 && rc != -ECANCELED) {\n"
+    "        if (rc < 0) {\n",
     "                sync_abort_pdus(smb2);\n"
+    "                return 0;\n"
     "        }\n"
-    "        return rc;\n",
+    "        if (rc < 0 && rc != -ECANCELED) {\n",
 )
 
 # The wait polls the interrupt beside the socket.
@@ -1131,43 +922,6 @@ p.replace(
     "        smb2_free_orphans(smb2);\n",
 )
 
-# The connection fails after the reply of the call was processed: the call
-# returns its result, and wait_for_reply() closes the connection, as the
-# stream is out of step.
-p.replace(
-    "lib/sync.c",
-    "\t\tif (smb2_service(smb2, pfd.revents) < 0) {\n"
-    "                        /*\n"
-    "                         * Our reply was processed before the error: the\n"
-    "                         * call completed, so return its result. The\n"
-    "                         * connection error shows up on the next call.\n"
-    "                         */\n"
-    "                        if (cb_data->is_finished) {\n"
-    "                                break;\n"
-    "                        }\n"
-    "\t\t\tsmb2_set_error(smb2, \"smb2_service failed with : \"\n"
-    "                                        \"%s\\n\", smb2_get_error(smb2));\n"
-    "                        return -1;\n"
-    "\t\t}\n",
-    "\t\tif (smb2_service(smb2, pfd.revents) < 0) {\n"
-    "                        /*\n"
-    "                         * Our reply was processed before the error: the\n"
-    "                         * call completed, so it returns its result, but\n"
-    "                         * the stream is out of step all the same.\n"
-    "                         * dart_smb2: wait_for_reply() closes the\n"
-    "                         * connection (see patch_wait_abort.py). The\n"
-    "                         * error stays the call's own: a connect that was\n"
-    "                         * refused ends here too.\n"
-    "                         */\n"
-    "                        if (cb_data->is_finished) {\n"
-    "                                return 1;\n"
-    "                        }\n"
-    "\t\t\tsmb2_set_error(smb2, \"smb2_service failed with : \"\n"
-    "                                        \"%s\\n\", smb2_get_error(smb2));\n"
-    "                        return -1;\n"
-    "\t\t}\n",
-)
-
 # SMB2_STATUS_SHUTDOWN no longer means the connection is gone: a change
 # notify started on a path still closes its directory, as the share
 # enumeration below its pipe, and a chain that cannot be encrypted closes
@@ -1257,32 +1011,6 @@ p.replace(
     "            smb2_status != SMB2_STATUS_CANCELLED) {\n",
 )
 
-# smb2_connect_share() and smb2_disconnect_share() share connect_cb_data:
-# cleared before each call, a disconnect after a connect waits for its
-# replies, and a connect after a lost connection for its session.
-p.replace(
-    "lib/sync.c",
-    "        cb_data = &smb2->connect_cb_data;\n"
-    "\trc = smb2_connect_share_async(smb2, server, share, user, sync_connect_cb, cb_data);\n",
-    "        cb_data = &smb2->connect_cb_data;\n"
-    "        /* dart_smb2: cleared, as is_finished stays set from the last\n"
-    "         * connect or disconnect (see patch_wait_abort.py). */\n"
-    "        memset(cb_data, 0, sizeof(*cb_data));\n"
-    "\trc = smb2_connect_share_async(smb2, server, share, user, sync_connect_cb, cb_data);\n",
-)
-p.replace(
-    "lib/sync.c",
-    "        cb_data = &smb2->connect_cb_data;\n"
-    "\n"
-    "\trc = smb2_disconnect_share_async(smb2, sync_connect_cb, cb_data);\n",
-    "        cb_data = &smb2->connect_cb_data;\n"
-    "        /* dart_smb2: cleared, as is_finished stays set from the last\n"
-    "         * connect or disconnect (see patch_wait_abort.py). */\n"
-    "        memset(cb_data, 0, sizeof(*cb_data));\n"
-    "\n"
-    "\trc = smb2_disconnect_share_async(smb2, sync_connect_cb, cb_data);\n",
-)
-
 # The wait checks the interrupt descriptor for POLLNVAL, which compat.h
 # does not define where it provides poll() (Amiga/AROS, PS2, Xbox,
 # Wii/GC/NDS); the poll() of compat.c never reports it.
@@ -1302,4 +1030,4 @@ p.replace(
     "#endif\n",
 )
 
-p.done("Patched: a failed wait completes what is queued, an interrupt orphans a sync call (libsmb2.h, libsmb2-private.h, sync.c, socket.c, smb2-share-enum.c, libsmb2.c, pdu.c, compat.h)")
+p.done("Patched: an interrupt orphans a sync call (libsmb2.h, libsmb2-private.h, sync.c, socket.c, smb2-share-enum.c, libsmb2.c, pdu.c, compat.h)")

@@ -9,15 +9,21 @@
 # it directly.
 
 # ── libsmb2 ──────────────────────────────────────────────────────────────────
-# Pinned to upstream master at 2026-12-18 (libsmb2-7.0.0-80-g399f686).
-# Since the previous pin (6923153) upstream added the NTLMv2 timestamp taken
-# from the server's challenge, so a server whose clock is off no longer
-# refuses the session (42ae6b4); SHA-256 over whole blocks (43095d9); the
-# decoded replies aligned without "long double" (1b25883); and
+# Pinned to upstream master at 2026-12-22 (libsmb2-7.0.0-94-ge6b47fe).
+# Since the previous release's pin (6923153) upstream took three more of the
+# local patches: the timeout of a reply that stops arriving (9020498), the
+# MessageId of an async CANCEL (9a2e068), and what a failed sync wait does
+# (3b5cff5, 1dc79e3, ed4cc38, becde82). It also added the NTLMv2 timestamp
+# taken from the server's challenge, so a server whose clock is off no
+# longer refuses the session (42ae6b4); SHA-256 over whole blocks (43095d9);
+# the decoded replies aligned without "long double" (1b25883);
 # SMB2_MAX_VECTORS, the most io vectors one request, or one compound of
 # them, is sent with or read into, settable by the build and 32 by default
-# (eb25fe7, 736b9eb; it was 256). None of the local patches was taken; the
-# rest is libdcerpc, which is not built here.
+# (eb25fe7, 736b9eb; it was 256); a context closed, its credits with it, by
+# every disconnect (7a81a5f, ead743b, d946fb7); break notifications
+# accepted on signed and sealed sessions (ee71593); and a rename that acts
+# on a symlink, not on its target (e6b47fe). The rest is libdcerpc, which is
+# not built here.
 #
 # By 6923153 upstream had taken two more of the local
 # patches: the decoded replies aligned as calloc() returns them (76851db),
@@ -43,16 +49,16 @@
 # On bump: update LIBSMB2_COMMIT + LIBSMB2_TARBALL_SHA256 (sha256sum of the
 # GitHub codeload tarball), re-run every patch (they fail loudly if an anchor
 # drifted), and rebuild all platforms.
-export LIBSMB2_COMMIT="${LIBSMB2_COMMIT:-399f6861465a6986fe747ba09e97c09328b80f57}"
-export LIBSMB2_TARBALL_SHA256="${LIBSMB2_TARBALL_SHA256:-f2e172180e5c0f799424faca41d11ba408a9284787125c77c031f554faa78b70}"
+export LIBSMB2_COMMIT="${LIBSMB2_COMMIT:-e6b47fe4bea553aa4297810f67989d9158555b88}"
+export LIBSMB2_TARBALL_SHA256="${LIBSMB2_TARBALL_SHA256:-effd938ab6b0ee751ec44ef9cdb7a11ee70ddf99f45f001209dbd93b7964394e}"
 
 # Human-readable marker of what the commit is (informational only —
 # the commit hash above is what the build actually uses).
-export LIBSMB2_VERSION="${LIBSMB2_VERSION:-7.0.0+git20261218.399f686}"
+export LIBSMB2_VERSION="${LIBSMB2_VERSION:-7.0.0+git20261222.e6b47fe}"
 
 # Numeric form for Apple bundle versions (CFBundleShortVersionString):
-# `git describe` of the pin is libsmb2-7.0.0-80-g399f686.
-export LIBSMB2_BUNDLE_VERSION="${LIBSMB2_BUNDLE_VERSION:-7.0.80}"
+# `git describe` of the pin is libsmb2-7.0.0-94-ge6b47fe.
+export LIBSMB2_BUNDLE_VERSION="${LIBSMB2_BUNDLE_VERSION:-7.0.94}"
 
 # ── OpenSSL ──────────────────────────────────────────────────────────────────
 # libcrypto for libsmb2's signing and sealing (AES-128/256-GCM, AES-128-CCM,

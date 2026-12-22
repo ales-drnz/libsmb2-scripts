@@ -79,13 +79,13 @@ p.replace(
 )
 p.replace(
     "lib/libsmb2.c",
-    "        smb2->message_id = 0;\n"
     "        smb2->session_id = 0;\n"
-    "        smb2->enc_keys_ready = 0;\n",
-    "        smb2->message_id = 0;\n"
+    "        smb2->enc_keys_ready = 0;\n"
+    "        smb2->tree_id_top = 0;\n",
     "        smb2->session_id = 0;\n"
     "        smb2->session_is_guest = 0;\n"
-    "        smb2->enc_keys_ready = 0;\n",
+    "        smb2->enc_keys_ready = 0;\n"
+    "        smb2->tree_id_top = 0;\n",
 )
 p.replace(
     "lib/pdu.c",

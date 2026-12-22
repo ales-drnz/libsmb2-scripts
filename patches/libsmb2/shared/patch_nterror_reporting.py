@@ -19,8 +19,8 @@ calls a timed-out request's callback, so a timeout that no callback
 reports itself (echo, read, write, ...) no longer leaves the status of an
 earlier failure behind.
 
-patch_reply_stall_timeout.py adds a third branch after the two queues and
-records the status itself; the two patches apply in either order.
+Upstream's third branch, for a reply that stops arriving (9020498),
+records the status itself.
 
 The script is BSD-3-Clause; the code it adds to libsmb2 is distributed
 under libsmb2's LGPL-2.1-or-later.

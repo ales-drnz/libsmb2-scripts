@@ -2,8 +2,12 @@
 
 ### All platforms
 **Changed**
-- The libraries are built from upstream master 399f686 (libsmb2-7.0.0-80): the NTLMv2 timestamp is taken from the server's challenge, so a server whose clock is off no longer refuses the session; SHA-256 runs over whole blocks; `SMB2_MAX_VECTORS` can be set by the build and is 32 by default.
-- `patch_wait_abort.py`: a sync call whose wait fails closes the connection and completes what is queued, keeping the result of a call that already finished; `smb2_connect_share()` and `smb2_disconnect_share()` start from cleared sync data, so a disconnect now waits for its reply; an interrupted call closes the handles it opened (on the tree they were opened on, a change notify and a share enumeration included), frees the reply data of its orphans, sends one CLOSE each, and leaves no orphan to a new connection.
+- The libraries are built from upstream master e6b47fe (libsmb2-7.0.0-94): the NTLMv2 timestamp is taken from the server's challenge, so a server whose clock is off no longer refuses the session; SHA-256 runs over whole blocks; `SMB2_MAX_VECTORS` can be set by the build and is 32 by default; every disconnect closes the context and clears its credits; oplock and lease break notifications are accepted on signed and encrypted sessions; a rename acts on a symlink, not on what it points to.
+- `patch_wait_abort.py` is only the interruption of a sync call: an interrupted call closes the handles it opened (on the tree they were opened on, a change notify and a share enumeration included), frees the reply data of its orphans, sends one CLOSE each, and leaves no orphan to a new connection.
+- A sync call whose wait fails keeps the result of a call that already finished, and `smb2_connect_share()` and `smb2_disconnect_share()` start from cleared sync data, so a disconnect waits for its reply. Both are upstream's now.
+
+**Removed**
+- `patch_reply_stall_timeout.py` (sahlberg/libsmb2#566), `patch_cancel_message_id.py` (sahlberg/libsmb2#567) and the failed-wait part of `patch_wait_abort.py` (sahlberg/libsmb2#568), which upstream merged.
 
 **Added**
 - `patch_tcp_keepalive.py`: the client's socket has TCP keepalive, the first probe after 60 seconds without traffic, then every 10 seconds, the connection given up after 3; a peer gone without a FIN is found in about 90 seconds.

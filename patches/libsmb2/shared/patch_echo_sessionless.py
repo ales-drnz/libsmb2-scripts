@@ -85,45 +85,14 @@ p.replace(
     "static int smb2_read_data(struct smb2_context *smb2, read_func func",
 )
 
-# The unencrypted check needs the header: move it after the decode.
+# Upstream lets a break notification through unencrypted: this reply too.
 p.replace(
     "lib/socket.c",
-    "                /* once sealing keys exist, refuse any PDU that did not arrive inside a transform */\n"
-    "                if (!smb2_is_server(smb2) && smb2->seal &&\n"
-    "                    smb2->enc_keys_ready && smb2->enc == NULL) {\n"
-    "                        smb2_set_error(smb2, \"Unencrypted PDU received on an \"\n"
-    "                                       \"encrypted session\");\n"
-    "                        return -1;\n"
-    "                }\n"
-    "                /* a server encrypts its responses once the client encrypts */\n",
-    "                /* a server encrypts its responses once the client encrypts */\n",
-)
-p.replace(
-    "lib/socket.c",
-    "                if (smb2_decode_header(smb2, &smb2->in.iov[smb2->in.niov - 1],\n"
-    "                                       &smb2->hdr) != 0) {\n"
-    "                        smb2_set_error(smb2, \"Failed to decode smb2 \"\n"
-    "                                       \"header: %s\", smb2_get_error(smb2));\n"
-    "                        return -1;\n"
-    "                }\n"
-    "                /* if serving, and this is an smb1 negotiate,",
-    "                if (smb2_decode_header(smb2, &smb2->in.iov[smb2->in.niov - 1],\n"
-    "                                       &smb2->hdr) != 0) {\n"
-    "                        smb2_set_error(smb2, \"Failed to decode smb2 \"\n"
-    "                                       \"header: %s\", smb2_get_error(smb2));\n"
-    "                        return -1;\n"
-    "                }\n"
-    "                /* once sealing keys exist, refuse any PDU that did not\n"
-    "                 * arrive inside a transform, but the reply to an ECHO\n"
-    "                 * sent outside the session */\n"
-    "                if (!smb2_is_server(smb2) && smb2->seal &&\n"
     "                    smb2->enc_keys_ready && smb2->enc == NULL &&\n"
-    "                    !smb2_is_sessionless_echo_reply(smb2, NULL)) {\n"
-    "                        smb2_set_error(smb2, \"Unencrypted PDU received on an \"\n"
-    "                                       \"encrypted session\");\n"
-    "                        return -1;\n"
-    "                }\n"
-    "                /* if serving, and this is an smb1 negotiate,",
+    "                    !smb2_is_break_notification(&smb2->hdr)) {\n",
+    "                    smb2->enc_keys_ready && smb2->enc == NULL &&\n"
+    "                    !smb2_is_sessionless_echo_reply(smb2, NULL) &&\n"
+    "                    !smb2_is_break_notification(&smb2->hdr)) {\n",
 )
 
 p.replace(

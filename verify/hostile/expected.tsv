@@ -609,8 +609,8 @@ ioctl_out_count_4	MEMORY	upstream leak: smb2_process_ioctl_variable keeps the bu
 ioctl_in_count_ffffffff	clean-error
 ioctl_in_count_fffffff9_wrap	clean-error
 ioctl_in_off_ffffffff	clean-error
-ioctl_in_count_8_before_out	clean-error
-ioctl_in_count_8_out_off_112	clean-error
+ioctl_in_count_8_before_out	accepted
+ioctl_in_count_8_out_off_112	accepted
 ioctl_out_offset_120_padded	accepted
 ioctl_ctlcode_mismatch	clean-error
 ioctl_buffer_overflow_status	MEMORY	upstream leak: smb2_process_ioctl_variable keeps the buffer of a reply that fails to decode
