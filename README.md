@@ -221,8 +221,8 @@ Every push to a `release/` branch, and every pull request, runs `.github/workflo
 From 0.2.0, `dart_smb2` gets libsmb2 through a build hook (`hook/build.dart`). When an app builds, the hook downloads the library for the target from the package's `libsmb2-rN` GitHub release and checks its SHA-256. To point the package at a release, run this in `dart_smb2`:
 
 ```bash
-tool/update_libsmb2.sh r19                         # a published release
-tool/update_libsmb2.sh r19 path/to/manifest.json   # before publishing it
+tool/update_libsmb2.sh r20                         # a published release
+tool/update_libsmb2.sh r20 path/to/manifest.json   # before publishing it
 ```
 
 It writes the release and the hashes from `manifest.json` into the hook.
