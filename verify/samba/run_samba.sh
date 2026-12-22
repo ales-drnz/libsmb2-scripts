@@ -5,7 +5,7 @@
 #
 # The compounds of the patched libsmb2 against a real Samba, on SMB 2.1,
 # 3.0.2 and 3.1.1, plain, signed and sealed (2.1 has no sealing):
-# compound_test.c built with ASan and UBSan against the pinned, patched tree
+# compound_test.c and batch_test.c built with ASan and UBSan against the pinned, patched tree
 # (as build_asan.sh does) and the system libcrypto, a Samba container
 # (ghcr.io/servercontainers/samba, already pulled) serving a directory of
 # <out_dir>, and every listing compared with that directory on the host.
@@ -47,6 +47,7 @@ rm -f "$OUT/libsmb2.a"; ar rcs "$OUT/libsmb2.a" "$OUT"/obj/*.o
 "$CC" "${FLAGS[@]}" "$HERE/compound_test.c" "$OUT/libsmb2.a" -lcrypto -o "$OUT/compound_test"
 "$CC" "${FLAGS[@]}" "$HERE/interrupt_test.c" "$OUT/libsmb2.a" -lcrypto -lpthread \
   -o "$OUT/interrupt_test"
+"$CC" "${FLAGS[@]}" "$HERE/batch_test.c" "$OUT/libsmb2.a" -lcrypto -o "$OUT/batch_test"
 
 # ── the share: listings of 0, 2, 5000 and 50000 entries, files to read ──────
 SHARE="$OUT/share"
@@ -118,6 +119,10 @@ EOF
       # shellcheck disable=SC2086
       "${run[@]}" $c > "$OUT/out.txt" 2>&1 || { echo "FAIL $tag $c"; cat "$OUT/out.txt"; fail=1; }
     done
+    # batches, whole writes and the session a new connection closes
+    env ASAN_OPTIONS=detect_leaks=1 "$OUT/batch_test" "127.0.0.1:$PORT" public \
+      "$ver" "$sign" "$seal" batch > "$OUT/out.txt" 2>&1 \
+      || { echo "FAIL $tag batch"; cat "$OUT/out.txt"; rm -rf "$SHARE/batch"; fail=1; }
     [ "$fail" = 0 ] && echo "ok   $tag"
     [ "$before" = 0 ] || fail=1
   done

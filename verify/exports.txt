@@ -1,8 +1,9 @@
 # Every symbol a release binary may export: upstream's lib/libsmb2.syms at
-# the pinned commit, plus the functions the patches add (smb2_rename2,
-# smb2_rename2_async, smb2_open2, smb2_open2_async, smb2_open2_async_pdu,
+# the pinned commit, plus the functions the patches add (smb2_batch,
+# smb2_batch_async, smb2_rename2, smb2_rename2_async, smb2_open2, smb2_open2_async, smb2_open2_async_pdu,
 # smb2_open_read, smb2_open_read_async, smb2_read_file, smb2_read_file_async,
-# smb2_scripts_release, smb2_set_interrupt_fd, smb2_utimes,
+# smb2_scripts_release, smb2_set_interrupt_fd,
+# smb2_set_previous_session_id, smb2_utimes,
 # smb2_utimes_async, smb2_write_file, smb2_write_file_async).
 # It is the patched tree's lib/libsmb2.syms, which the build turns into the
 # export list of each linker.
@@ -25,6 +26,8 @@ smb2_add_compound_pdu
 smb2_add_unrelated_compound_pdu
 smb2_alloc_data
 smb2_alloc_init
+smb2_batch
+smb2_batch_async
 smb2_bind_and_listen
 smb2_close
 smb2_close_async
@@ -196,6 +199,7 @@ smb2_set_password
 smb2_set_password_from_file
 smb2_set_pdu_message_id
 smb2_set_pdu_status
+smb2_set_previous_session_id
 smb2_set_seal
 smb2_set_security_mode
 smb2_set_sign

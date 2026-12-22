@@ -33,7 +33,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from mutating_proxy import Proxy  # noqa: E402
 
 OPS = ['dsorc', 'orwfc', 'orc', 'dk', 'sv', 'E', 'dsorwfycklvemniu', 'ok', 'Ed', 'owyc', 'mnius',
-       'dddd', 'orrc', 'kkss']
+       'dddd', 'orrc', 'kkss', 'BH']
 VERS = [0, 0, 0x0210, 0x0210, 0x0302, 0x0300, 0x0202]
 
 

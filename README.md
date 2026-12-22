@@ -265,15 +265,17 @@ Every patch is a Python script with a docstring that says why it exists. It find
 
 | Patch | Scope | What it does |
 | :--- | :--- | :--- |
+| `patch_batch.py` | shared | adds `smb2_batch()`, which keeps many removals, new directories or server-side copies of small files in flight on one connection, each with its own result, for the trees `dart_smb2` copies and removes |
 | `patch_cipher_order.py` | shared | offers AES-128-GCM ahead of AES-256-GCM on SMB 3.1.1, for a server that takes the client's first cipher |
 | `patch_directory_share_delete.py` | shared | opens a directory for a listing or a watch sharing delete, as Windows does, so it does not stop others renaming or deleting it, or ksmbd renaming its entries |
 | `patch_echo_sessionless.py` | shared | sends ECHO outside the session, unsigned and in the clear, as Samba and the Linux client do, which ksmbd before Linux 7.3 can answer |
-| `patch_file_compound.py` | shared | adds `smb2_read_file()` and `smb2_write_file()`, which read or write a small file in one round trip: CREATE, READ or WRITE, and CLOSE in one compound |
+| `patch_file_compound.py` | shared | adds `smb2_read_file()` and `smb2_write_file()`, which read or write a small file in one round trip: CREATE, READ or WRITE, and CLOSE in one compound; with `SMB2_WRITE_FILE_WHOLE` a new file is there whole or not at all |
 | `patch_guest_tree_connect.py` | shared | refuses a logon with a password that the server makes guest or null, as Windows does, and leaves the TREE_CONNECT of an anonymous guest or null session unsigned on SMB 3.1.1, where the session has no key |
 | `patch_ksmbd_error_signature.py` | shared | accepts the signature ksmbd puts on a READ or TREE_CONNECT error over the wrong bytes once it verifies over those bytes, so the status reaches the caller; nothing is accepted unsigned |
 | `patch_nterror_reporting.py` | shared | records the NT status of a timeout |
 | `patch_open_share_delete.py` | shared | adds `smb2_open2()`, whose `SMB2_OPEN_SHARE_DELETE` lets one open share delete, for the temporary files `dart_smb2` writes and renames into place: a handle the server keeps for a connection that died no longer blocks their rename or removal |
 | `patch_opendir_compound.py` | shared | sends the CREATE of `opendir` with two QUERY_DIRECTORY in one compound, so a small directory lists in two round trips instead of four |
+| `patch_previous_session.py` | shared | adds `smb2_set_previous_session_id()`, with which a new connection closes the session of the one that dropped, and the files it left open on the server |
 | `patch_remove_disposition.py` | shared | removes with FileDispositionInformation, as Windows does: `rmdir` fails on a directory that is not empty, and `unlink` on a directory or a link to one (see below), on ksmbd too |
 | `patch_rename_replace.py` | shared | adds `smb2_rename2()`, whose `SMB2_RENAME_REPLACE_IF_EXISTS` replaces an existing file in one step, behind `dart_smb2`'s `rename(..., overwrite: true)` |
 | `patch_scripts_release.py` | shared | adds `smb2_scripts_release()`, which returns the release the library was built as (`LIBSMB2_RELEASE`, e.g. `"r19"`), so `dart_smb2` refuses a libsmb2 of another release or of upstream |

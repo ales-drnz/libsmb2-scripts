@@ -24,6 +24,9 @@
  *   X opendir, interrupted with the 2nd orphan's allocation failing
  *   Y an echo of its own that requeues once when it fails, then an open,
  *     interrupted with the 3rd orphan's allocation failing (a 2nd round)
+ *   H write_file (4096), SMB2_WRITE_FILE_WHOLE
+ *   B batches: 6 mkdir, 6 copies, 6 unlink, 6 rmdir, 3 at a time
+ *   J a batch of 6 copies, interrupted, then an echo once its replies came
  *   Q fstat, interrupted, then an echo once its reply has come
  *   K readlink, interrupted, then an echo once its reply has come
  * Exit code 0 whenever the library returned (errors are printed);
@@ -65,6 +68,34 @@ static struct smb2_context *ctx_new(void)
         if (getenv("H_SIGN")) smb2_set_sign(smb2, 1);
         if (getenv("H_SEAL")) smb2_set_seal(smb2, 1);
         return smb2;
+}
+
+/* The buffers are the exact size of the batch, and gone once it returns. */
+static int batch(struct smb2_context *smb2, const char *what, int op)
+{
+        char *p[3][6];
+        int *st = malloc(6 * sizeof(int));
+        int i, k, rc;
+
+        for (k = 0; k < 3; k++) {
+                for (i = 0; i < 6; i++) {
+                        if (asprintf(&p[k][i], "%s/%c%d%s", dir, "apd"[k], i,
+                                     op == SMB2_BATCH_COPY || op == SMB2_BATCH_UNLINK ?
+                                     ".bin" : "sub") < 0) abort();
+                }
+        }
+        rc = smb2_batch(smb2, op, 0, (const char *const *)p[0],
+                        op == SMB2_BATCH_COPY ? (const char *const *)p[1] : NULL,
+                        op == SMB2_BATCH_COPY ? (const char *const *)p[2] : NULL, 6, 3, st);
+        printf("  batch_%s rc=%d %s [", what, rc, rc < 0 ? smb2_get_error(smb2) : "");
+        for (i = 0; i < 6; i++) {
+                if (st[i] < 0 && rc == 0) rc = st[i];
+                printf(" %d", st[i]);
+        }
+        printf(" ]\n");
+        for (k = 0; k < 3; k++) for (i = 0; i < 6; i++) free(p[k][i]);
+        free(st);
+        return rc;
 }
 
 #define R(name, rc) printf("  %-10s rc=%d %s\n", name, (int)(rc), (rc) < 0 ? smb2_get_error(smb2) : "")
@@ -467,6 +498,27 @@ int main(int argc, char **argv)
                         printf("  open_y     rc=%d %s\n", f ? 0 : -1, f ? "" : smb2_get_error(smb2));
                         if (f) smb2_close(smb2, f);
                         interrupt_end(smb2, th);
+                        break; }
+                case 'H': {
+                        uint8_t *buf = calloc(1, 4096);
+                        rc = smb2_write_file(smb2, path,
+                                             SMB2_WRITE_FILE_EXCLUSIVE | SMB2_WRITE_FILE_WHOLE,
+                                             0, buf, 4096, NULL);
+                        free(buf);
+                        R("write_whole", rc);
+                        break; }
+                case 'B':
+                        rc = batch(smb2, "mkdir", SMB2_BATCH_MKDIR); R("batch", rc);
+                        rc = batch(smb2, "copy", SMB2_BATCH_COPY); R("batch", rc);
+                        rc = batch(smb2, "unlink", SMB2_BATCH_UNLINK); R("batch", rc);
+                        rc = batch(smb2, "rmdir", SMB2_BATCH_RMDIR); R("batch", rc);
+                        break;
+                case 'J': {
+                        pthread_t th;
+                        if (interrupt_start(smb2, 0, &th) < 0) break;
+                        rc = batch(smb2, "copy_j", SMB2_BATCH_COPY); R("batch_j", rc);
+                        interrupt_end(smb2, th);
+                        echo_later(smb2);
                         break; }
                 case 'Q': {
                         pthread_t th;

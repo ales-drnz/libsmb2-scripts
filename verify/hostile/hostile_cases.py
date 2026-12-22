@@ -1477,6 +1477,102 @@ C('od_again_create_fails', 'd', CREATE, lambda r, q, c: r.error(ST_ACCESS_DENIED
   desc='opendir compound: more entries than two replies, the CREATE of the listing again fails')
 
 
+# SMB2_WRITE_FILE_WHOLE (harness op H): what the failed write left is removed
+C('wh_none', 'H', group=F, desc='write_file, whole: well-behaved server (control)')
+C('wh_write_fails', 'H', WRITE, lambda r, q, c: r.error(ST_ACCESS_DENIED), group=F,
+  desc='write_file, whole: the WRITE fails, the file is removed')
+C('wh_close_fails', 'H', CLOSE, lambda r, q, c: r.error(ST_ACCESS_DENIED), group=F,
+  desc='write_file, whole: only the CLOSE fails')
+C('wh_create_fails', 'H', CREATE, lambda r, q, c: r.error(ST_ACCESS_DENIED), group=F,
+  desc='write_file, whole: the CREATE fails, nothing is removed')
+C('wh_remove_fails', 'H', WRITE, group=F, handlers={CREATE: lambda c, q: denied_after(c, q, 2)},
+  rep=lambda r, q, c: r.error(ST_ACCESS_DENIED),
+  desc='write_file, whole: the WRITE fails and then the removal')
+C('wh_remove_unanswered', 'H', CREATE, group=F, nth=2, wall=30,
+  handlers={WRITE: lambda c, q: denied(q)}, frame=lambda p, c, parts, i: ([], 'stall'),
+  desc='write_file, whole: the WRITE fails and the removal is never answered')
+C('wh_remove_closed', 'H', CREATE, group=F, nth=2,
+  handlers={WRITE: lambda c, q: denied(q)}, frame=lambda p, c, parts, i: ([], 'close'),
+  desc='write_file, whole: the WRITE fails and the connection ends at the removal')
+
+
+# ── smb2_batch() (harness op B, and J interrupted; patch_batch.py) ──────────
+B = 'batch'
+
+
+def denied(q):
+    r = Rep(q)
+    r.error(ST_ACCESS_DENIED)
+    return r
+
+
+def denied_after(conn, q, nth):
+    conn.served += 1
+    return denied(q) if conn.served >= nth else None
+
+
+def ioctl_of(ctl):
+    return lambda c, q: q.g32(4) == ctl
+
+
+KEY, CHUNKS = ioctl_of(0x00140078), ioctl_of(0x001480F2)
+C('bt_none', 'B', group=B, desc='batches: well-behaved server (control)')
+C('bt_none_311', 'B', group=B, ver=0x0311, desc='batches: well-behaved server, SMB 3.1.1 (control)')
+C('bt_low_credits', 'dB', QUERY_DIRECTORY, group=B, wall=30, every_hdr=dict(credits=1),
+  desc='batches: every reply grants 1 credit')
+C('bt_create_fails', 'B', CREATE, lambda r, q, c: r.error(ST_ACCESS_DENIED), nth=3, group=B,
+  desc='batches: one CREATE fails')
+C('bt_all_creates_fail', 'B', group=B, handlers={CREATE: lambda c, q: denied(q)},
+  desc='batches: every CREATE fails')
+C('bt_set_info_fails', 'B', group=B, handlers={SET_INFO: lambda c, q: denied(q)},
+  desc='batches: every removal and rename is refused')
+C('bt_close_fails', 'B', CLOSE, lambda r, q, c: r.error(ST_ACCESS_DENIED), nth=8, group=B,
+  desc='batches: one CLOSE fails')
+C('bt_key_fails', 'B', IOCTL, lambda r, q, c: r.error(ST_NOT_SUPPORTED), when=KEY, group=B,
+  nth=None, desc='batch of copies: a resume key is refused')
+C('bt_key_short', 'B', IOCTL, io(b'short'), when=KEY, group=B, nth=None,
+  desc='batch of copies: a resume key of 5 bytes')
+C('bt_key_empty', 'B', IOCTL, io(b''), when=KEY, group=B, nth=None,
+  desc='batch of copies: a resume key of 0 bytes')
+C('bt_key_count_past', 'B', IOCTL, io(b'k' * 28, out_count=5000), when=KEY, group=B, nth=None,
+  desc='batch of copies: a resume key said longer than the reply')
+C('bt_chunks_fail', 'B', IOCTL, lambda r, q, c: r.error(ST_ACCESS_DENIED), when=CHUNKS, group=B,
+  nth=None, desc='batch of copies: a copy fails with an error body')
+C('bt_chunks_limits', 'B', IOCTL, when=CHUNKS, group=B, nth=None,
+  rep=lambda r, q, c: (io(struct.pack('<III', 1, 65536, 65536))(r, q, c),
+                       setattr(r, 'status', ST_INVALID_PARAMETER)),
+  desc='batch of copies: a copy fails with INVALID_PARAMETER and the limits, an IOCTL reply')
+C('bt_chunks_less', 'B', IOCTL, io(struct.pack('<III', 1, 0, 7)), when=CHUNKS, group=B, nth=None,
+  desc='batch of copies: fewer bytes copied than asked')
+C('bt_chunks_short', 'B', IOCTL, io(b'\0' * 5), when=CHUNKS, group=B, nth=None,
+  desc='batch of copies: a copy reply of 5 bytes')
+C('bt_chunks_empty', 'B', IOCTL, io(b''), when=CHUNKS, group=B, nth=None,
+  desc='batch of copies: a copy reply of 0 bytes')
+C('bt_reversed', 'B', CREATE, nth=2, group=B,
+  frame=lambda p, c, parts, i: ([alone(x) for x in reversed(parts)], None),
+  desc='batches: a compound answered in reverse order, separate frames')
+C('bt_closed_mid', 'B', CREATE, nth=5, group=B, frame=lambda p, c, parts, i: ([], 'close'),
+  desc='batches: the connection ends in the middle of one')
+C('bt_copy_closed_mid', 'B', IOCTL, when=CHUNKS, nth=None, group=B,
+  frame=lambda p, c, parts, i: ([], 'close'),
+  desc='batch of copies: the connection ends in the middle of one')
+C('bt_stall_mid', 'B', CREATE, nth=5, group=B, wall=30,
+  frame=lambda p, c, parts, i: ([], 'stall'),
+  desc='batches: no reply any more in the middle of one')
+C('bt_copy_stall_mid', 'B', IOCTL, when=CHUNKS, nth=None, group=B, wall=30,
+  frame=lambda p, c, parts, i: ([], 'stall'),
+  desc='batch of copies: no reply any more in the middle of one')
+C('bt_interrupted', 'J', IOCTL, when=CHUNKS, nth=None, group=B,
+  frame=lambda p, c, parts, i: ([1.0, nb(p)], None),
+  desc='batch of copies interrupted: the replies come a second later')
+C('bt_interrupted_open', 'J', CREATE, nth=3, group=B,
+  frame=lambda p, c, parts, i: ([1.0, nb(p)], None),
+  desc='batch of copies interrupted while it opens: the replies come a second later')
+C('bt_interrupted_silence', 'J', CREATE, nth=3, group=B, wall=30,
+  frame=lambda p, c, parts, i: ([], 'stall'),
+  desc='batch of copies interrupted, and no reply after it')
+
+
 # ── an interrupted sync call whose allocations fail ─────────────────────────
 # (harness ops X and Y: patch_wait_abort.py)
 I = 'interrupt'

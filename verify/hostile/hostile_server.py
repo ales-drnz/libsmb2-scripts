@@ -56,6 +56,8 @@ FLAG_SIGNED = 8
 
 FSCTL_GET_REPARSE_POINT = 0x000900A8
 FSCTL_PIPE_TRANSCEIVE = 0x0011C017
+FSCTL_SRV_REQUEST_RESUME_KEY = 0x00140078
+FSCTL_SRV_COPYCHUNK_WRITE = 0x001480F2
 
 FILE_SIZE = 300000
 FT_NOW = 134000000000000000  # a FILETIME in 2025
@@ -486,6 +488,14 @@ class Conn:
             else:
                 out = dce_response(share_stub(), call_id)
             return Rep(q, ST_OK, ioctl_body(ctl, out))
+        if ctl == FSCTL_SRV_REQUEST_RESUME_KEY:
+            return Rep(q, ST_OK, ioctl_body(ctl, b'RESUME-KEY-HOSTILE-24-BY' + bytes(4)))
+        if ctl == FSCTL_SRV_COPYCHUNK_WRITE:
+            ioff = q.g32(24)
+            n = struct.unpack_from('<I', q.raw, ioff + 24)[0]
+            total = sum(struct.unpack_from('<I', q.raw, ioff + 32 + 24 * i + 16)[0]
+                        for i in range(n))
+            return Rep(q, ST_OK, ioctl_body(ctl, struct.pack('<III', n, 0, total)))
         r = Rep(q)
         r.error(ST_NOT_SUPPORTED)
         return r

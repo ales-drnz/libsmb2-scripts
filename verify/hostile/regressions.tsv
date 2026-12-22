@@ -4,7 +4,8 @@ upstream 1dc79e3 (failed wait)	^flush_structsize_|^flush_(success|warning)_statu
 patch_wait_abort.py	^interrupt_
 upstream 9020498 (reply stall)	_body_cut_to_\d+$|_header_only(_negotiate|_echo)?$|_status_error_body$|_error_status_success_body$|^nb_len_(00ffffff_stall|01000000|plus100_stall)_|^error_status_80000000$|_stall$|^neg_secbuf_promised_never_sent$
 upstream a0ceca2 (session setup legs)	^ss_more_processing_forever$
-patch_file_compound.py	^rf_|^wf_|^or_
+patch_file_compound.py	^rf_|^wf_|^wh_|^or_
 patch_opendir_compound.py	^od_
 upstream e732be8 (unicode unaligned)	^ss_spnego_valid$
 upstream 6923153 (compound skip element)	^compound_300_unknown$|^compound_127_unknown$|^compound_duplicate_element$|^compound_pending_inside$
+patch_batch.py	^bt_
