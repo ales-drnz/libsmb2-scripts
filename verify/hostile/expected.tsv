@@ -967,6 +967,8 @@ od_close_fails	accepted
 od_again_create_fails	clean-error
 wh_none	not-reached
 wh_write_fails	clean-error
+wh_write_short	clean-error
+wh_write_count_0	clean-error
 wh_close_fails	clean-error
 wh_create_fails	clean-error
 wh_remove_fails	clean-error

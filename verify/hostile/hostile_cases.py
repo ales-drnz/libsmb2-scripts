@@ -1481,6 +1481,10 @@ C('od_again_create_fails', 'd', CREATE, lambda r, q, c: r.error(ST_ACCESS_DENIED
 C('wh_none', 'H', group=F, desc='write_file, whole: well-behaved server (control)')
 C('wh_write_fails', 'H', WRITE, lambda r, q, c: r.error(ST_ACCESS_DENIED), group=F,
   desc='write_file, whole: the WRITE fails, the file is removed')
+C('wh_write_short', 'H', WRITE, write_rep(lambda s: s // 2), group=F,
+  desc='write_file, whole: Count half of what was sent, the file is removed')
+C('wh_write_count_0', 'H', WRITE, write_rep(0), group=F,
+  desc='write_file, whole: Count 0, the file is removed')
 C('wh_close_fails', 'H', CLOSE, lambda r, q, c: r.error(ST_ACCESS_DENIED), group=F,
   desc='write_file, whole: only the CLOSE fails')
 C('wh_create_fails', 'H', CREATE, lambda r, q, c: r.error(ST_ACCESS_DENIED), group=F,
