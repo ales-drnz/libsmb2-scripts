@@ -82,4 +82,4 @@ export NDK_VERSION="${NDK_VERSION:-28.2.13676358}"
 # manifest.json, and baked into every library by patch_scripts_release.py:
 # smb2_scripts_release() returns it ("r19"), and dart_smb2 refuses a libsmb2
 # that names another release.
-export LIBSMB2_RELEASE="${LIBSMB2_RELEASE:-r19}"
+export LIBSMB2_RELEASE="${LIBSMB2_RELEASE:-r20}"
