@@ -1150,18 +1150,20 @@ p.replace(
     "                        return -1;\n"
     "\t\t}\n",
     "\t\tif (smb2_service(smb2, pfd.revents) < 0) {\n"
-    "\t\t\tsmb2_set_error(smb2, \"smb2_service failed with : \"\n"
-    "                                        \"%s\\n\", smb2_get_error(smb2));\n"
     "                        /*\n"
     "                         * Our reply was processed before the error: the\n"
     "                         * call completed, so it returns its result, but\n"
     "                         * the stream is out of step all the same.\n"
     "                         * dart_smb2: wait_for_reply() closes the\n"
-    "                         * connection (see patch_wait_abort.py).\n"
+    "                         * connection (see patch_wait_abort.py). The\n"
+    "                         * error stays the call's own: a connect that was\n"
+    "                         * refused ends here too.\n"
     "                         */\n"
     "                        if (cb_data->is_finished) {\n"
     "                                return 1;\n"
     "                        }\n"
+    "\t\t\tsmb2_set_error(smb2, \"smb2_service failed with : \"\n"
+    "                                        \"%s\\n\", smb2_get_error(smb2));\n"
     "                        return -1;\n"
     "\t\t}\n",
 )
