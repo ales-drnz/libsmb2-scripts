@@ -12,14 +12,20 @@ clear and unsigned, which libsmb2 refused as a wrong signature or an
 unencrypted PDU, and the connection failed. That covers the 6.12 and
 6.18 LTS kernels, on which Debian 13 and OpenWrt 25.12 run.
 
-An ECHO needs no session ([MS-SMB2] 3.3.5.17 lets a server process one
-without it): Samba's smb2cli_echo_send() and the Linux client's
-SMB2_echo() send it with SessionId 0, unsigned and in the clear. libsmb2
-now does the same, and accepts the reply to such an ECHO unsigned and in
-the clear: with no session there is no Session.SigningRequired
-([MS-SMB2] 3.2.5.1.3) or Session.EncryptData to apply to it, and an ECHO
-reply carries no data. Only a reply that is not chained, to the ECHO the
-client sent that way, is let through.
+An ECHO needs no session: Samba's smb2cli_echo_send() and the Linux
+client's SMB2_echo() send it with SessionId 0, unsigned and in the clear.
+smb2_echo_async() now does the same, and the reply to such an ECHO is
+taken unsigned and in the clear: it carries no data. A reply that comes
+after its ECHO timed out matches no request and is skipped, as it is on a
+session without encryption. An interim reply (STATUS_PENDING) is not let
+through. smb2_cmd_echo_async() is left as it is: a compound is sealed as
+its first PDU is, so an ECHO in the clear at the head of one would take
+the rest of it along.
+
+libsmb2's own server took an ECHO with SessionId 0 for a request on a
+retired session and answered STATUS_USER_SESSION_DELETED. Once a session
+is set up it now answers it, outside the session as well, and sealed only
+if the request was.
 
 The script is BSD-3-Clause; the code it adds to libsmb2 is distributed
 under libsmb2's LGPL-2.1-or-later.
@@ -31,59 +37,69 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 from _patchlib import Patch  # noqa: E402
 
-p = Patch(sys.argv[1], sentinel=("lib/smb2-cmd-echo.c", "outside the session"))
+p = Patch(sys.argv[1], sentinel=("lib/socket.c", "smb2_is_sessionless_echo_reply"))
 
 # The request: SessionId 0, never signed, never sealed.
-p.replace(
-    "lib/smb2-cmd-echo.c",
-    "        pdu = smb2_allocate_pdu(smb2, SMB2_ECHO, cb, cb_data);\n"
+old = (
+    "        pdu = smb2_cmd_echo_async(smb2, echo_cb, echo_data);\n"
     "        if (pdu == NULL) {\n"
-    "                return NULL;\n"
+    "                free(echo_data);\n"
+    "                return -ENOMEM;\n"
     "        }\n"
-    "\n"
-    "        if (smb2_encode_echo_request(smb2, pdu)) {\n",
-    "        pdu = smb2_allocate_pdu(smb2, SMB2_ECHO, cb, cb_data);\n"
-    "        if (pdu == NULL) {\n"
-    "                return NULL;\n"
-    "        }\n"
-    "        /* An ECHO outside the session: SessionId 0, unsigned and in the\n"
-    "         * clear, as Samba and the Linux client send it. Servers that\n"
-    "         * never attach a session to an ECHO (ksmbd before Linux 7.3)\n"
-    "         * can neither sign nor seal the reply to one sent inside it. */\n"
+)
+p.replace("lib/libsmb2.c", old, old + (
+    "        /*\n"
+    "         * An ECHO needs no session. Send it outside of ours, as Samba and\n"
+    "         * the Linux client do: older ksmbd does not look the session up and\n"
+    "         * answers unsigned and in the clear.\n"
+    "         */\n"
     "        pdu->header.session_id = 0;\n"
     "        pdu->never_sign = 1;\n"
     "        pdu->seal = 0;\n"
-    "\n"
-    "        if (smb2_encode_echo_request(smb2, pdu)) {\n",
-)
+))
 
-# The reply to it: no session, so neither signature nor sealing applies.
+# The server: an ECHO outside the session gets its reply there.
 p.replace(
-    "lib/socket.c",
-    "static int smb2_read_data(struct smb2_context *smb2, read_func func",
-    "/* Whether the PDU just decoded is the reply to an ECHO the client sent\n"
-    " * outside the session (see smb2_cmd_echo_async()): no session means no\n"
-    " * Session.SigningRequired nor Session.EncryptData to apply to it\n"
-    " * ([MS-SMB2] 3.2.5.1.3), and an ECHO reply carries no data. */\n"
+    "lib/libsmb2.c",
+    "            !(smb2->pdu->header.command == SMB2_SESSION_SETUP && smb2->hdr.session_id == 0)) {\n",
+    "            !(smb2->pdu->header.command == SMB2_SESSION_SETUP && smb2->hdr.session_id == 0) &&\n"
+    "            !(smb2->pdu->header.command == SMB2_ECHO && smb2->hdr.session_id == 0)) {\n",
+)
+old = (
+    "                                &err, SMB2_ECHO, SMB2_STATUS_NOT_IMPLEMENTED, NULL, cb_data);\n"
+    "        }\n"
+    "        if (pdu != NULL) {\n"
+)
+p.replace("lib/libsmb2.c", old, old + (
+    "                if (smb2->hdr.session_id == 0) {\n"
+    "                        /* sent outside the session: so is the reply */\n"
+    "                        pdu->header.session_id = 0;\n"
+    "                        pdu->never_sign = 1;\n"
+    "                        if (smb2->enc == NULL) {\n"
+    "                                pdu->seal = 0;\n"
+    "                        }\n"
+    "                }\n"
+))
+
+# The reply: no session, so neither signature nor sealing applies.
+old = "typedef ssize_t (*read_func)(struct smb2_context *smb2,\n"
+p.replace("lib/socket.c", old, (
+    "/*\n"
+    " * The reply to an ECHO that smb2_echo_async() sent outside the session: there\n"
+    " * is no key to sign or encrypt it with. pdu is the request, or NULL when it\n"
+    " * has timed out and the reply is about to be skipped.\n"
+    " */\n"
     "static int\n"
-    "smb2_is_sessionless_echo_reply(struct smb2_context *smb2,\n"
-    "                               struct smb2_pdu *req)\n"
+    "smb2_is_sessionless_echo_reply(struct smb2_context *smb2, struct smb2_pdu *pdu)\n"
     "{\n"
-    "        if (smb2_is_server(smb2) ||\n"
-    "            smb2->hdr.command != SMB2_ECHO ||\n"
-    "            smb2->hdr.next_command != 0 ||\n"
-    "            (smb2->hdr.flags & SMB2_FLAGS_SERVER_TO_REDIR) == 0) {\n"
-    "                return 0;\n"
-    "        }\n"
-    "        if (req == NULL) {\n"
-    "                req = smb2_find_pdu(smb2, smb2->hdr.message_id);\n"
-    "        }\n"
-    "        return req != NULL && req->header.command == SMB2_ECHO &&\n"
-    "                req->header.session_id == 0;\n"
+    "        return !smb2_is_server(smb2) &&\n"
+    "                smb2->hdr.command == SMB2_ECHO &&\n"
+    "                smb2->hdr.status != SMB2_STATUS_PENDING &&\n"
+    "                (pdu == NULL || (pdu->header.command == SMB2_ECHO &&\n"
+    "                                 pdu->header.session_id == 0));\n"
     "}\n"
     "\n"
-    "static int smb2_read_data(struct smb2_context *smb2, read_func func",
-)
+) + old)
 
 # Upstream lets a break notification through unencrypted: this reply too.
 p.replace(
@@ -91,7 +107,8 @@ p.replace(
     "                    smb2->enc_keys_ready && smb2->enc == NULL &&\n"
     "                    !smb2_is_break_notification(&smb2->hdr)) {\n",
     "                    smb2->enc_keys_ready && smb2->enc == NULL &&\n"
-    "                    !smb2_is_sessionless_echo_reply(smb2, NULL) &&\n"
+    "                    !smb2_is_sessionless_echo_reply(smb2,\n"
+    "                                smb2_find_pdu(smb2, smb2->hdr.message_id)) &&\n"
     "                    !smb2_is_break_notification(&smb2->hdr)) {\n",
 )
 
@@ -104,4 +121,4 @@ p.replace(
     "            !(smb2_is_server(smb2) && smb2->hdr.session_id != smb2->session_id) &&\n",
 )
 
-p.done("Patched: ECHO goes outside the session, unsigned and in the clear (smb2-cmd-echo.c, socket.c)")
+p.done("Patched: ECHO goes outside the session, unsigned and in the clear (libsmb2.c, socket.c)")

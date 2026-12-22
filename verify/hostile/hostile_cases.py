@@ -1602,3 +1602,10 @@ C('interrupt_qinfo_warning_late', 'oQ', QUERY_INFO, warn_late, group=I,
 C('interrupt_ioctl_warning_late', 'K', IOCTL, warn_late, group=I,
   frame=lambda p, c, parts, i: ([1.0, nb(p)], None),
   desc='readlink interrupted; its IOCTL reply comes later with STATUS_BUFFER_OVERFLOW')
+
+# ── utimes: a reply that stops halfway ───────────────────────────────────────
+# The timeout then completes the CLOSE before the request being read.
+for n, cmd, cut in (('create', CREATE, 100), ('set_info', SET_INFO, 60)):
+    C('ut_%s_reply_halfway' % n, 'i', cmd, group='utimes',
+      frame=lambda p, c, parts, i, cut=cut: ([nb(p[:sum(map(len, parts[:i])) + cut], len(p))], 'stall'),
+      desc='utimes: the reply stops %d bytes into that of the %s' % (cut, n.upper()))

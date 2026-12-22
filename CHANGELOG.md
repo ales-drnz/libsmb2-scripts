@@ -1,3 +1,14 @@
+## [Unreleased]
+
+### All platforms
+**Fixed**
+- `patch_utimes.py`: the three requests of `smb2_utimes()` share one state that is freed when the last of them completes. A line that stalled in the middle of the reply had the timeout free it under the request being read.
+- `patch_echo_sessionless.py`: a reply to an ECHO that has timed out no longer closes an encrypted connection; only `smb2_echo_async()` sends outside the session, not a raw `smb2_cmd_echo_async()`, whose compound would go out in the clear with it; an interim reply in the clear is refused; and libsmb2's own server answers an ECHO that has no session.
+- `patch_remove_disposition.py`: `smb2_rmdir()` and `smb2_unlink()` work in passthrough mode too.
+
+**Added**
+- `verify/hostile`: a `smb2_utimes()` whose reply stops halfway.
+
 ## [0.7.0] - 22-12-2026
 
 ### All platforms

@@ -196,6 +196,8 @@ smb2_remove_async(struct smb2_context *smb2, const char *path, int is_dir,
         si_req.file_info_class = SMB2_FILE_DISPOSITION_INFORMATION;
         memcpy(si_req.file_id, compound_file_id, SMB2_FD_SIZE);
         si_req.input_data = &fdi;
+        /* read in passthrough mode only */
+        si_req.buffer_length = sizeof(fdi);
 
         next_pdu = smb2_cmd_set_info_async(smb2, &si_req, rmdir_cb,
                                            rmdir_data);

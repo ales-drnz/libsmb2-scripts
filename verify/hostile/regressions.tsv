@@ -9,3 +9,4 @@ patch_opendir_compound.py	^od_
 upstream e732be8 (unicode unaligned)	^ss_spnego_valid$
 upstream 6923153 (compound skip element)	^compound_300_unknown$|^compound_127_unknown$|^compound_duplicate_element$|^compound_pending_inside$
 patch_batch.py	^bt_
+patch_utimes.py	^ut_create_

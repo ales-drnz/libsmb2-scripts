@@ -13,6 +13,9 @@ Timestamps are microseconds since the Unix epoch; 0 encodes as 0 on the
 wire, which per MS-FSCC means "do not change this field" — so either
 timestamp can be updated independently.
 
+The three requests share one state, freed when the last of them completes:
+a timeout can complete the CLOSE before a request whose reply is half read.
+
 Touches:
   include/smb2/libsmb2.h  — public declarations (async + sync)
   lib/libsmb2.c           — smb2_utimes_async implementation
@@ -79,16 +82,24 @@ struct utimes_cb_data {
         void *cb_data;
 
         uint32_t status;
+        /*
+         * Number of compound PDUs that still hold a pointer to this
+         * structure. A timeout may complete them in any order.
+         */
+        int pending;
 };
 
 static void
-utimes_cb_3(struct smb2_context *smb2, int status,
-            void *command_data _U_, void *private_data)
+utimes_cb(struct smb2_context *smb2, int status,
+          void *command_data _U_, void *private_data)
 {
         struct utimes_cb_data *utimes_data = private_data;
 
         if (utimes_data->status == SMB2_STATUS_SUCCESS) {
                 utimes_data->status = status;
+        }
+        if (--utimes_data->pending > 0) {
+                return;
         }
 
         if (utimes_data->status != SMB2_STATUS_SUCCESS) {
@@ -99,28 +110,6 @@ utimes_cb_3(struct smb2_context *smb2, int status,
         utimes_data->cb(smb2, -nterror_to_errno(utimes_data->status),
                         NULL, utimes_data->cb_data);
         free(utimes_data);
-}
-
-static void
-utimes_cb_2(struct smb2_context *smb2, int status,
-            void *command_data, void *private_data)
-{
-        struct utimes_cb_data *utimes_data = private_data;
-
-        if (utimes_data->status == SMB2_STATUS_SUCCESS) {
-                utimes_data->status = status;
-        }
-}
-
-static void
-utimes_cb_1(struct smb2_context *smb2, int status,
-            void *command_data _U_, void *private_data)
-{
-        struct utimes_cb_data *utimes_data = private_data;
-
-        if (utimes_data->status == SMB2_STATUS_SUCCESS) {
-                utimes_data->status = status;
-        }
 }
 
 int
@@ -147,6 +136,7 @@ smb2_utimes_async(struct smb2_context *smb2, const char *path,
 
         utimes_data->cb = cb;
         utimes_data->cb_data = cb_data;
+        utimes_data->pending = 3;
 
         /* CREATE command */
         memset(&cr_req, 0, sizeof(struct smb2_create_request));
@@ -159,7 +149,7 @@ smb2_utimes_async(struct smb2_context *smb2, const char *path,
         cr_req.create_options = 0;
         cr_req.name = path;
 
-        pdu = smb2_cmd_create_async(smb2, &cr_req, utimes_cb_1, utimes_data);
+        pdu = smb2_cmd_create_async(smb2, &cr_req, utimes_cb, utimes_data);
         if (pdu == NULL) {
                 smb2_set_error(smb2, "Failed to create create command");
                 free(utimes_data);
@@ -184,7 +174,7 @@ smb2_utimes_async(struct smb2_context *smb2, const char *path,
         si_req.input_data = &fbi;
 
         next_pdu = smb2_cmd_set_info_async(smb2, &si_req,
-                                           utimes_cb_2, utimes_data);
+                                           utimes_cb, utimes_data);
         if (next_pdu == NULL) {
                 smb2_set_error(smb2, "Failed to create set command. %s",
                                smb2_get_error(smb2));
@@ -199,7 +189,7 @@ smb2_utimes_async(struct smb2_context *smb2, const char *path,
         cl_req.flags = SMB2_CLOSE_FLAG_POSTQUERY_ATTRIB;
         memcpy(cl_req.file_id, compound_file_id, SMB2_FD_SIZE);
 
-        next_pdu = smb2_cmd_close_async(smb2, &cl_req, utimes_cb_3,
+        next_pdu = smb2_cmd_close_async(smb2, &cl_req, utimes_cb,
                                         utimes_data);
         if (next_pdu == NULL) {
                 smb2_set_error(smb2, "Failed to create close command");
@@ -210,6 +200,10 @@ smb2_utimes_async(struct smb2_context *smb2, const char *path,
         smb2_add_compound_pdu(smb2, pdu, next_pdu);
 
         smb2_queue_pdu(smb2, pdu);
+        if (smb2->queue_rejected) {
+                free(utimes_data);
+                return -EIO;
+        }
 
         return 0;
 }

@@ -2,7 +2,7 @@
 # All rights reserved.
 # Use of this source code is governed by BSD 3-Clause license that can be found in the LICENSE file.
 
-# Pinned upstream versions — single source of truth across the 5
+# Pinned upstream versions — single source of truth across the 8
 # build_libsmb2_<platform>.sh scripts.
 #
 # This file is sourced by every per-platform build script. Do not run
