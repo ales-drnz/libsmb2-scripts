@@ -281,6 +281,7 @@ Every patch is a Python script with a docstring that says why it exists. It find
 | `patch_scripts_release.py` | shared | adds `smb2_scripts_release()`, which returns the release the library was built as (`LIBSMB2_RELEASE`, e.g. `"r19"`), so `dart_smb2` refuses a libsmb2 of another release or of upstream |
 | `patch_seal_gcm_no_copy.py` | shared | seals a request with AES-GCM straight from its buffers, without zeroing and copying it first, and frees the sealed copy once it is sent |
 | `patch_session_setup_signed.py` | shared | requires a signed final session setup reply on SMB 3.1.1 for a session that is not guest or null, and compares signatures in constant time |
+| `patch_share_enum_empty.py` | shared | takes no pointer into a share enumeration's buffer while it is empty |
 | `patch_signing_gmac.py` | shared | signs with AES-GMAC on SMB 3.1.1 when the server offers it, instead of AES-CMAC |
 | `patch_tcp_keepalive.py` | shared | turns on TCP keepalive with short times (60 s idle, 10 s apart, 3 probes), so a peer gone without a FIN is found in about 90 seconds |
 | `patch_truncate_non_directory.py` | shared | makes `truncate` fail on a directory |

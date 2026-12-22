@@ -14,6 +14,7 @@
 - `patch_batch.py`: `smb2_batch()` keeps many removals, new directories or server-side copies of files up to 16 MiB in flight on one connection, each with its own result.
 - `patch_file_compound.py`: `SMB2_WRITE_FILE_WHOLE` writes a new file that nobody else opens before it is complete, and removes it when its WRITE fails or is short, or its CLOSE fails.
 - `patch_previous_session.py`: `smb2_set_previous_session_id()` makes a new connection close the session of the one that dropped, with the files it had open.
+- `patch_share_enum_empty.py`: a share enumeration whose first reply is empty no longer does arithmetic on a null pointer, undefined behaviour that UBSan of clang 18 reports.
 - `verify/samba/batch_test.c` checks the three against Samba on every dialect.
 - `verify/hostile`: interrupt cases for an allocation that fails while a call is interrupted, and for orphan replies with a warning status; the cases of batches and of whole writes against broken, refused, late and missing replies.
 
