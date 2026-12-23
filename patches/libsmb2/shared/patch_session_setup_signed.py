@@ -15,12 +15,10 @@ A tampered exchange then failed later, at the first signed request, or
 never if nothing else was signed.
 
 The reply is now required to be signed on 3.1.1 when the session has a
-key and the server did not say it is guest or null. The two places that
-check a signature compare it with smb2_signature_differs(), which takes
-the same time wherever the bytes differ, instead of memcmp(). Whether
-the session is guest or null comes from patch_guest_tree_connect.py,
-which refuses that answer to a logon with a password: a guest or null
-session here is an anonymous one.
+key and is neither guest nor anonymous. A guest answer to a logon with a
+password never gets here: patch_guest_after_password.py refuses it. The two
+places that check a signature compare it with smb2_signature_differs(),
+which takes the same time wherever the bytes differ, instead of memcmp().
 
 The script is BSD-3-Clause; the code it adds to libsmb2 is distributed
 under libsmb2's LGPL-2.1-or-later.
@@ -74,18 +72,14 @@ p.replace(
 p.replace(
     "lib/libsmb2.c",
     "                if (smb2->sign && !(smb2->hdr.flags & SMB2_FLAGS_SIGNED)) {\n"
-    "                        smb2_close_context(smb2);\n"
-    "                        smb2_set_error(smb2, \"Session setup reply is not \"\n"
-    "                                       \"signed but signing is required\");\n",
+    "                        smb2_close_context(smb2);\n",
     "                /* On 3.1.1 the signature also authenticates the preauth\n"
     "                 * hash: required unless the session is guest or null. */\n"
     "                if ((smb2->sign ||\n"
     "                     (smb2->dialect == SMB2_VERSION_0311 &&\n"
-    "                      have_valid_session_key && !smb2->session_is_guest)) &&\n"
+    "                      have_valid_session_key && !guest_or_anon)) &&\n"
     "                    !(smb2->hdr.flags & SMB2_FLAGS_SIGNED)) {\n"
-    "                        smb2_close_context(smb2);\n"
-    "                        smb2_set_error(smb2, \"Session setup reply is not \"\n"
-    "                                       \"signed but signing is required\");\n",
+    "                        smb2_close_context(smb2);\n",
 )
 p.replace(
     "lib/libsmb2.c",

@@ -9,31 +9,17 @@
 # it directly.
 
 # ── libsmb2 ──────────────────────────────────────────────────────────────────
-# Pinned to upstream master at 2026-12-22 (libsmb2-7.0.0-94-ge6b47fe).
-# Since the previous release's pin (6923153) upstream took three more of the
-# local patches: the timeout of a reply that stops arriving (9020498), the
-# MessageId of an async CANCEL (9a2e068), and what a failed sync wait does
-# (3b5cff5, 1dc79e3, ed4cc38, becde82). It also added the NTLMv2 timestamp
-# taken from the server's challenge, so a server whose clock is off no
-# longer refuses the session (42ae6b4); SHA-256 over whole blocks (43095d9);
-# the decoded replies aligned without "long double" (1b25883);
-# SMB2_MAX_VECTORS, the most io vectors one request, or one compound of
-# them, is sent with or read into, settable by the build and 32 by default
-# (eb25fe7, 736b9eb; it was 256); a context closed, its credits with it, by
-# every disconnect (7a81a5f, ead743b, d946fb7); break notifications
-# accepted on signed and sealed sessions (ee71593); and a rename that acts
-# on a symlink, not on its target (e6b47fe). The rest is libdcerpc, which is
-# not built here.
-#
-# By 6923153 upstream had taken two more of the local
-# patches: the decoded replies aligned as calloc() returns them (76851db),
-# and a compound reply that skips one element, not the chain, without
-# freeing a receive buffer twice (c8d4f05, 6923153). Those patches are
-# gone. By e839cf0 it had already taken the QUERY_DIRECTORY length
-# (39706d7), the close of a connection whose pdu timed out half written
-# (e839cf0), UTF-16 names read without an unaligned load (e732be8) and a
-# system CSPRNG on Windows (ce32473, which also makes smb2_init_context()
-# fail rather than fall back to random() when no entropy is available).
+# Pinned to upstream master at 2026-12-23 (libsmb2-7.0.0-129-gcd6862a).
+# Since the previous release's pin (e6b47fe) upstream took five of the local
+# patches whole: directories opened with FILE_SHARE_DELETE (c8154e8), the
+# empty buffer of a share enumeration (4f8efbe), the status of a CLOSE that
+# fails in a compound (cf7726f, cd6862a), a truncate that fails on a
+# directory (dabcfc6) and 64-bit socket handles on Windows (7164161); and
+# most of two more: rmdir and unlink that fail on the wrong kind of file
+# (cf7726f, cd6862a) and the unsigned TREE_CONNECT of a guest or anonymous
+# session (0ebee03, 4f13aab, 3ac94fa). An anonymous session is opened only
+# without a user name (e6a87a6): a name with no password is a logon with an
+# empty password. The rest is libdcerpc, which is not built here.
 #
 # OpenSSL is on (HAVE_OPENSSL in config.h): libsmb2 signs and seals through
 # libcrypto, and offers AES-128-GCM and AES-256-GCM ahead of AES-128-CCM on
@@ -49,16 +35,16 @@
 # On bump: update LIBSMB2_COMMIT + LIBSMB2_TARBALL_SHA256 (sha256sum of the
 # GitHub codeload tarball), re-run every patch (they fail loudly if an anchor
 # drifted), and rebuild all platforms.
-export LIBSMB2_COMMIT="${LIBSMB2_COMMIT:-e6b47fe4bea553aa4297810f67989d9158555b88}"
-export LIBSMB2_TARBALL_SHA256="${LIBSMB2_TARBALL_SHA256:-effd938ab6b0ee751ec44ef9cdb7a11ee70ddf99f45f001209dbd93b7964394e}"
+export LIBSMB2_COMMIT="${LIBSMB2_COMMIT:-cd6862afd091a4c19ef75f0a8dd55977647793ba}"
+export LIBSMB2_TARBALL_SHA256="${LIBSMB2_TARBALL_SHA256:-c23764e93c5376312b617aaf640d07dc3f92458d724bc3ff9ade58dede546643}"
 
 # Human-readable marker of what the commit is (informational only —
 # the commit hash above is what the build actually uses).
-export LIBSMB2_VERSION="${LIBSMB2_VERSION:-7.0.0+git20261222.e6b47fe}"
+export LIBSMB2_VERSION="${LIBSMB2_VERSION:-7.0.0+git20261223.cd6862a}"
 
 # Numeric form for Apple bundle versions (CFBundleShortVersionString):
-# `git describe` of the pin is libsmb2-7.0.0-94-ge6b47fe.
-export LIBSMB2_BUNDLE_VERSION="${LIBSMB2_BUNDLE_VERSION:-7.0.94}"
+# `git describe` of the pin is libsmb2-7.0.0-129-gcd6862a.
+export LIBSMB2_BUNDLE_VERSION="${LIBSMB2_BUNDLE_VERSION:-7.0.129}"
 
 # ── OpenSSL ──────────────────────────────────────────────────────────────────
 # libcrypto for libsmb2's signing and sealing (AES-128/256-GCM, AES-128-CCM,

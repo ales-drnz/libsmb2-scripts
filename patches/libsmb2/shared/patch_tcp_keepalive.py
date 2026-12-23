@@ -39,7 +39,8 @@ p = Patch(sys.argv[1], sentinel=("lib/socket.c", "set_keepalive(t_socket fd)"))
 p.replace(
     "lib/socket.c",
     "static int\n"
-    "connect_async_ai(struct smb2_context *smb2, const struct addrinfo *ai, int *fd_out)\n",
+    "connect_async_ai(struct smb2_context *smb2, const struct addrinfo *ai,\n"
+    "                 t_socket *fd_out)\n",
     "/*\n"
     " * TCP keepalive with short times: a peer gone without a FIN or a RST\n"
     " * is found about 90 seconds after the last traffic, and the next call\n"
@@ -73,7 +74,8 @@ p.replace(
     "}\n"
     "\n"
     "static int\n"
-    "connect_async_ai(struct smb2_context *smb2, const struct addrinfo *ai, int *fd_out)\n",
+    "connect_async_ai(struct smb2_context *smb2, const struct addrinfo *ai,\n"
+    "                 t_socket *fd_out)\n",
 )
 
 p.replace(
