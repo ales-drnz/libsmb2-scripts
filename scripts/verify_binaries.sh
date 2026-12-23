@@ -39,7 +39,8 @@
 #   Apple     slices per xcframework; LC_BUILD_VERSION minimum OS within the
 #             floor (iOS 13.0, macOS 10.15; arm64-only slices are raised to
 #             what that arch requires: simulator 14.0, macOS 11.0); no
-#             local symbols left in any slice (strip -x); the macOS
+#             local symbols left in any slice (strip -x); room in the
+#             header for a longer install name; the macOS
 #             framework keeps its Versions/Current symlinks; each zip holds
 #             licenses/libsmb2/ and licenses/openssl/
 #
@@ -165,6 +166,25 @@ check_stripped_macho() {
     fail "$1: not stripped ($n local symbols)"
   else
     ok "$1: stripped"
+  fi
+}
+
+# check_headerpad <label> <Mach-O file> <arch>: the load commands can grow by
+# 1024 bytes, the longest path on macOS, before the first section. Without
+# that room install_name_tool cannot write a long install name.
+check_headerpad() {
+  local pad
+  pad="$(llvm-objdump --macho --private-headers --arch="$3" "$2" | awk '
+    want {size = $7; want = 0}
+    $NF == "flags" && $(NF - 1) == "sizeofcmds" {want = 1}
+    $1 == "offset" && $2 > 0 && (first == "" || $2 + 0 < first) {first = $2 + 0}
+    END {if (size != "" && first != "") print first - 32 - size}')"
+  if [ -z "$pad" ]; then
+    fail "$1: cannot read the room in its header"
+  elif [ "$pad" -lt 1024 ]; then
+    fail "$1: $pad bytes free in the header, too few for a long install name"
+  else
+    ok "$1: $pad bytes free in the header"
   fi
 }
 
@@ -405,6 +425,7 @@ check_slice() {
     llvm-nm -extern-only -defined-only -arch="$a" "$bin" | awk '{print $NF}' | sed 's/^_//' > "$WORK/exports"
     check_exports "$label/$a (minos $minos)" "$WORK/exports"
     check_stripped_macho "$label/$a" "$bin" "$a"
+    check_headerpad "$label/$a" "$bin" "$a"
   done
 }
 

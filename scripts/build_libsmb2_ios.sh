@@ -104,6 +104,8 @@ build_framework() {
     echo "  Linking $label/$arch..."
     # libcrypto.a comes after the objects, so only what they use is linked;
     # the exported symbols list keeps its symbols private.
+    # headerpad_max_install_names leaves room in the header for a longer
+    # install name, which the app's build writes.
     xcrun clang -target "$target" -isysroot "$sdk_path" \
       -dynamiclib \
       -install_name "@rpath/libsmb2.framework/libsmb2" \
@@ -111,6 +113,7 @@ build_framework() {
       -Wl,-exported_symbols_list,"$BUILD_DIR/exports.txt" \
       -Wl,-x \
       -Wl,-dead_strip \
+      -Wl,-headerpad_max_install_names \
       -o "$dir/libsmb2" "$dir"/*.o "$LIBCRYPTO"
     dylibs+=("$dir/libsmb2")
   done

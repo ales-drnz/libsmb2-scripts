@@ -65,6 +65,8 @@ build_arch() {
   echo "  Linking $arch..."
   # libcrypto.a comes after the objects, so only what they use is linked;
   # the exported symbols list keeps its symbols private.
+  # Flutter writes the library's absolute path into its header for
+  # `flutter test`: headerpad_max_install_names leaves room for any path.
   xcrun clang -arch "$arch" -mmacosx-version-min="$DEPLOYMENT_TARGET" \
     -dynamiclib \
     -install_name "@rpath/libsmb2.framework/libsmb2" \
@@ -72,6 +74,7 @@ build_arch() {
     -Wl,-exported_symbols_list,"$BUILD_DIR/exports.txt" \
     -Wl,-x \
     -Wl,-dead_strip \
+    -Wl,-headerpad_max_install_names \
     -o "$dir/libsmb2" "$dir"/*.o "$LIBCRYPTO"
 }
 

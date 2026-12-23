@@ -1,3 +1,12 @@
+## [0.7.2] - 23-12-2026
+
+### macOS, iOS and tvOS
+**Fixed**
+- The libraries are linked with `-headerpad_max_install_names`: `flutter test` on macOS writes the library's absolute path into its header, and `install_name_tool` failed when the project's path was long (ales-drnz/dart_smb2#7).
+
+**Added**
+- `verify_binaries.sh` checks that every Apple slice has at least 1024 bytes free in its header.
+
 ## [0.7.1] - 22-12-2026
 
 ### All platforms
