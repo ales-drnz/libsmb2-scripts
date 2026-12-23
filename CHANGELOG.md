@@ -1,3 +1,14 @@
+## [0.7.3] - 23-12-2026
+
+### All platforms
+**Changed**
+- The libraries are built from upstream master cd6862a (libsmb2-7.0.0-129): a failed share enumeration records its status, and an anonymous session is opened only without a user name or with `SMB2_SEC_NONE`.
+- `patch_guest_tree_connect.py` is now `patch_guest_after_password.py`: a logon with a password that the server makes guest or null is refused; the unsigned TREE_CONNECT of such a session is upstream's.
+- `patch_remove_disposition.py` is only what `smb2_unlink()` needs to refuse a directory on ksmbd.
+
+**Removed**
+- `patch_directory_share_delete.py`, `patch_share_enum_empty.py`, `patch_windows_sockets.py` (sahlberg/libsmb2#569), `patch_truncate_non_directory.py` and `patch_unlink_mkdir_status.py` (sahlberg/libsmb2#570), which upstream merged; `libsmb2.h` no longer defines `WIN32_LEAN_AND_MEAN` on Windows.
+
 ## [0.7.2] - 23-12-2026
 
 ### Contributions
