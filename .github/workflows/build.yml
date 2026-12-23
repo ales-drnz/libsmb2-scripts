@@ -8,8 +8,10 @@ name: Build
 # step.
 #
 # The lint job builds no library: it checks the orchestrator (gofmt, go vet,
-# go test), the shell scripts (ShellCheck) and the patch set
-# (scripts/check_patches.sh), with the Go and ShellCheck of the runner image.
+# go test), the shell scripts (ShellCheck), the patch set
+# (scripts/check_patches.sh) and the credit due in CHANGELOG.md
+# (.github/scripts/credit_check.sh), with the Go and ShellCheck of the
+# runner image.
 #
 # Every build also builds OpenSSL's libcrypto, whose Configure needs perl and
 # make: the Linux and Windows images install them, and GitHub's ubuntu and
@@ -41,6 +43,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
       - name: Orchestrator (gofmt, go vet, go test)
         working-directory: tui
         run: |
@@ -55,11 +59,17 @@ jobs:
         run: |
           shellcheck --version
           shellcheck --shell=bash --severity=warning -x -P scripts \
-            build scripts/*.sh scripts/shared/*.sh
+            build scripts/*.sh scripts/shared/*.sh .github/scripts/*.sh
       # Every patch applies to the pinned tree in either order, a second run
       # changes nothing, and the files they touch compile with warnings on.
       - name: Patch set
         run: bash scripts/check_patches.sh
+      # Whoever opened an issue this version closes is credited.
+      - name: Contributions in the CHANGELOG
+        if: github.repository == 'ales-drnz/libsmb2-scripts'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/credit_check.sh
 
   # What a hostile server once did to the client (a crash, a use after free,
   # a call that never returns) stays fixed: every case of
