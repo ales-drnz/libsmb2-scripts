@@ -18,11 +18,12 @@ to. It fails when:
   - a case that ended well (accepted, clean-error, timeout, not-reached)
     now ends badly, or a known-bad case ends badly in another way;
   - a case not in expected.tsv ends badly;
-  - a known-bad case has no reason.
+  - a known-bad case has no reason;
+  - a case of expected.tsv was not run.
 Every other change is reported, with the line expected.tsv would get, and
 fails only with --strict: a known-bad case that now ends well, a case
 accepted that is now refused or the reverse, a case that is now reached
-or no longer, a case added or gone.
+or no longer, a case added.
 
 timeout and clean-error count as one outcome (an error returned): which
 of the two a case gets depends on whether the error came before the
@@ -126,7 +127,7 @@ def main():
             changed.append(line + (' (was known: %s)' % exp[c][1] if was in BAD else ''))
     for c in exp:
         if c not in got:
-            changed.append('%s: not run (gone from hostile_cases.py?)' % c)
+            failed.append('%s: not run (gone from hostile_cases.py?)' % c)
 
     tally = {}
     for c in order:

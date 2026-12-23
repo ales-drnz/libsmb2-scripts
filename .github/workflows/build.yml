@@ -60,18 +60,11 @@ jobs:
       # changes nothing, and the files they touch compile with warnings on.
       - name: Patch set
         run: bash scripts/check_patches.sh
-      # What a hostile server once did to the client (a crash, a use after
-      # free, a call that never returns) stays fixed: the cases of
-      # verify/hostile/regressions.tsv against an ASan + UBSan build of the
-      # patched tree, with the runner's clang and libcrypto.
-      - name: Hostile server regressions
-        run: |
-          verify/hostile/build_asan.sh "$RUNNER_TEMP/hostile"
-          python3 verify/hostile/check_regressions.py \
-            "$RUNNER_TEMP/hostile/asan/harness" "$RUNNER_TEMP/hostile/out"
 
-  # Every case of verify/hostile/hostile_cases.py, not only the ones of
-  # regressions.tsv, against the same ASan + UBSan build: an outcome worse
+  # What a hostile server once did to the client (a crash, a use after free,
+  # a call that never returns) stays fixed: every case of
+  # verify/hostile/hostile_cases.py against an ASan + UBSan build of the
+  # patched tree, with the runner's clang and libcrypto. An outcome worse
   # than verify/hostile/expected.tsv records fails (check_sweep.py says how
   # it compares them). x86_64 only, eight cases at a time: most of the
   # sweep waits on the library's timeouts.
@@ -325,7 +318,7 @@ jobs:
   # verify/device/start_samba.sh, which the guest reaches as 10.0.2.2.
   ohos-emulator:
     name: OHOS emulator ${{ matrix.abi }} (${{ matrix.accel }})
-    needs: release
+    needs: ohos
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     strategy:
@@ -352,7 +345,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: libsmb2-release
+          name: ohos
           path: release_builds
       # The native SDK compiles device_smoke, its toolchains hold hdc.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -415,7 +408,7 @@ jobs:
   # tizen image) for armv7l, against the Samba of start_samba.sh.
   tizen-device:
     name: Tizen ${{ matrix.arch }} (glibc 2.30)
-    needs: release
+    needs: tizen
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
@@ -426,7 +419,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: libsmb2-release
+          name: tizen
           path: release_builds
       - run: docker build --target tizen -t libsmb2-build-tizen docker/
       - name: qemu-arm
