@@ -87,7 +87,6 @@ smb2_decode_filenotifychangeinformation
 smb2_delegate_credentials
 smb2_destroy_context
 smb2_destroy_url
-smb2_dir_is_closing
 smb2_disconnect_share
 smb2_disconnect_share_async
 smb2_disconnect_tree_id

@@ -36,7 +36,6 @@ nterror_to_str
 smb2_opendir
 smb2_readdir
 smb2_closedir
-smb2_dir_is_closing
 
 # Files and metadata
 smb2_open

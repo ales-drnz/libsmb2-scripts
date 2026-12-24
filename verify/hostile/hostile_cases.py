@@ -1409,7 +1409,7 @@ C('rf_202_e2big', 'RWL', CREATE, group=F, ver=0x0202,
   desc='SMB 2.0.2: a read_file above 64 KiB is refused (-E2BIG), the rest goes')
 
 
-# ── the opendir compound (CREATE + QUERY_DIRECTORY x 2; patch_opendir_compound.py)
+# ── the opendir compound (CREATE + QUERY_DIRECTORY x 2 + CLOSE; patch_opendir_compound.py)
 O = 'opendir-compound'
 
 
@@ -1471,7 +1471,10 @@ C('od_cancel_sent', 'D', CREATE, group=O, desc='opendir_async_pdu freed once its
 C('od_cancel_sent_create_fails', 'D', CREATE, lambda r, q, c: r.error(ST_ACCESS_DENIED),
   group=O, desc='opendir_async_pdu freed once sent, and its CREATE fails')
 C('od_close_fails', 'd', CLOSE, lambda r, q, c: r.error(ST_ACCESS_DENIED), group=O,
-  desc='opendir compound: every entry came, the CLOSE fails (nobody waits for it)')
+  desc='opendir compound: every entry came, the CLOSE fails (closed again apart)')
+C('od_again_create_fails', 'd', CREATE, lambda r, q, c: r.error(ST_ACCESS_DENIED), nth=2,
+  group=O, handlers={QUERY_DIRECTORY: h_qdir_script('dir', 'dir2', 'dir')},
+  desc='opendir compound: more entries than two replies, the CREATE of the listing again fails')
 
 
 # Replies that take longer than the timeout to arrive, and the ones behind
