@@ -16,11 +16,15 @@ Windows' DeleteFile does. Without delete on close in the open the check is
 made.
 
 ksmbd opens a symbolic link only for delete on close and refuses any other
-open of one with STATUS_ACCESS_DENIED, so an unlink() refused that way is
-sent once more as upstream sends it, which removes the link. The context's
-nterror tells it, set to the command's own status when the command completes:
-the replies of a compound may come apart, with another request's failure
-between them.
+open of one with STATUS_ACCESS_DENIED, so an unlink() whose CREATE is
+refused that way is sent once more as upstream sends it, which removes the
+link. Only the CREATE's own status tells: a SET_INFO or a CLOSE that is
+denied is the answer to the unlink(), and a second one that the server
+accepts without deleting would report a file as gone that is still there.
+
+The context's nterror is set to the command's own status when the command
+completes: the replies of a compound may come apart, with another request's
+failure between them.
 
 rmdir, and the removal of the placeholder of a symlink that could not be
 made, stay upstream's.
@@ -42,7 +46,8 @@ p.replace(
     "smb2_unlink_internal(struct smb2_context *smb2, const char *path,\n"
     "                     int is_dir,\n",
     "smb2_unlink_internal(struct smb2_context *smb2, const char *path,\n"
-    "                     int is_dir, int set_disposition,\n",
+    "                     int is_dir, int set_disposition,\n"
+    "                     uint32_t *create_status,\n",
 )
 p.replace(
     "lib/libsmb2.c",
@@ -65,13 +70,13 @@ p.replace(
 p.replace(
     "lib/libsmb2.c",
     "        return smb2_unlink_internal(smb2, path, 1, cb, cb_data);\n",
-    "        return smb2_unlink_internal(smb2, path, 1, 1, cb, cb_data);\n",
+    "        return smb2_unlink_internal(smb2, path, 1, 1, NULL, cb, cb_data);\n",
 )
 p.replace(
     "lib/libsmb2.c",
     "                                         cb_data->is_dir,\n"
     "                                         symlink_cleanup_cb, cb_data) == 0) {\n",
-    "                                         cb_data->is_dir, cb_data->is_dir,\n"
+    "                                         cb_data->is_dir, cb_data->is_dir, NULL,\n"
     "                                         symlink_cleanup_cb, cb_data) == 0) {\n",
 )
 p.replace(
@@ -88,6 +93,54 @@ p.replace(
 )
 p.replace(
     "lib/libsmb2.c",
+    "        int pending;\n"
+    "};\n"
+    "\n"
+    "static void\n"
+    "create_complete(",
+    "        int pending;\n"
+    "        /* Where the status of the CREATE goes, NULL for nowhere. */\n"
+    "        uint32_t *create_status;\n"
+    "};\n"
+    "\n"
+    "static void\n"
+    "create_complete(",
+)
+p.replace(
+    "lib/libsmb2.c",
+    "        struct create_cb_data *create_data = private_data;\n"
+    "\n"
+    "        if (status != SMB2_STATUS_SUCCESS) {\n"
+    "                smb2_set_nterror(smb2, status, \"Create failed with status %s.\",\n",
+    "        struct create_cb_data *create_data = private_data;\n"
+    "\n"
+    "        if (create_data->create_status != NULL) {\n"
+    "                *create_data->create_status = status;\n"
+    "        }\n"
+    "        if (status != SMB2_STATUS_SUCCESS) {\n"
+    "                smb2_set_nterror(smb2, status, \"Create failed with status %s.\",\n",
+)
+p.replace(
+    "lib/libsmb2.c",
+    "        create_data->cb = cb;\n"
+    "        create_data->cb_data = cb_data;\n"
+    "\n"
+    "\n"
+    "        memset(&cr_req, 0, sizeof(struct smb2_create_request));\n"
+    "        cr_req.requested_oplock_level = SMB2_OPLOCK_LEVEL_NONE;\n"
+    "        cr_req.impersonation_level = SMB2_IMPERSONATION_IMPERSONATION;\n"
+    "        cr_req.desired_access = SMB2_DELETE;\n",
+    "        create_data->cb = cb;\n"
+    "        create_data->cb_data = cb_data;\n"
+    "        create_data->create_status = create_status;\n"
+    "\n"
+    "        memset(&cr_req, 0, sizeof(struct smb2_create_request));\n"
+    "        cr_req.requested_oplock_level = SMB2_OPLOCK_LEVEL_NONE;\n"
+    "        cr_req.impersonation_level = SMB2_IMPERSONATION_IMPERSONATION;\n"
+    "        cr_req.desired_access = SMB2_DELETE;\n",
+)
+p.replace(
+    "lib/libsmb2.c",
     "int\n"
     "smb2_unlink_async(struct smb2_context *smb2, const char *path,\n"
     "                  smb2_command_cb cb, void *cb_data)\n"
@@ -99,6 +152,7 @@ p.replace(
 struct unlink_retry {
         smb2_command_cb cb;
         void *cb_data;
+        uint32_t create_status;
         char path[];
 };
 
@@ -110,8 +164,8 @@ unlink_retry_cb(struct smb2_context *smb2, int status,
 
         /* ksmbd opens a symbolic link only for delete on close, and
          * refuses any other open of one with STATUS_ACCESS_DENIED. */
-        if (status == 0 || smb2->nterror != (int)SMB2_STATUS_ACCESS_DENIED ||
-            smb2_unlink_internal(smb2, retry->path, 0, 0,
+        if (status == 0 || retry->create_status != SMB2_STATUS_ACCESS_DENIED ||
+            smb2_unlink_internal(smb2, retry->path, 0, 0, NULL,
                                  retry->cb, retry->cb_data) != 0) {
                 retry->cb(smb2, status, command_data, retry->cb_data);
         }
@@ -137,9 +191,11 @@ smb2_unlink_async(struct smb2_context *smb2, const char *path,
         }
         retry->cb = cb;
         retry->cb_data = cb_data;
+        retry->create_status = SMB2_STATUS_SUCCESS;
         memcpy(retry->path, path, len);
 
-        rc = smb2_unlink_internal(smb2, path, 0, 1, unlink_retry_cb, retry);
+        rc = smb2_unlink_internal(smb2, path, 0, 1, &retry->create_status,
+                                  unlink_retry_cb, retry);
         if (rc != 0) {
                 free(retry);
         }
