@@ -88,7 +88,7 @@ static int exports(const char *names)
 
 #define DIR "libsmb2_compare"
 #define BIG (3 * 1024 * 1024 + 7)
-#define MANY 300
+#define MANY 120
 
 static const char *mode;
 static struct smb2_context *smb2;

@@ -6,7 +6,8 @@
 # simulator.sh ios|tvos <out dir>: compare_release.py run in a simulator, for
 # an Apple silicon runner, on what fetch.sh put in <out dir>. The simulator has
 # the network of the Mac, and its Samba is the one of samba_macos.sh, whose
-# address and account SMB_SERVER holds.
+# address and account SMB_SERVER holds. One case of the hostile server in four:
+# a simulator takes seconds to start a program, and macOS runs them all.
 set -euo pipefail
 os="$1" out="$(cd "$2" && pwd)"
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -31,5 +32,5 @@ xcrun simctl bootstatus "$udid" -b
 read -ra server <<< "${SMB_SERVER:?}"
 python3 "$ROOT/verify/compare/compare_release.py" run --client "xcrun simctl spawn $udid $out/smb_compare" \
   --old "$PWD/$(cat "$2/old/library")" --new "$PWD/$(cat "$2/new/library")" --names "$out/names" \
-  --samba "${server[@]}" --jobs 8 --out "$out"
+  --samba "${server[@]}" --jobs 8 --every 4 --out "$out"
 xcrun simctl delete "$udid" || true

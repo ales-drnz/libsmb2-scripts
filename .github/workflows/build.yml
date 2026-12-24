@@ -417,7 +417,7 @@ jobs:
       - name: device_smoke
         run: bash verify/device/run_ohos.sh ${{ matrix.abi }} release_builds
       # Beside the last release, as compare.yml does. Emulated, the arm64 CPU
-      # gets one case of the hostile server in twenty.
+      # gets one case of the hostile server in five.
       - name: Fetch the release before
         env:
           GH_TOKEN: ${{ github.token }}
@@ -425,7 +425,7 @@ jobs:
           bash scripts/export_sources.sh
           bash verify/compare/fetch.sh "libsmb2_ohos-${{ matrix.abi }}.so" cmp
       - name: Run both
-        run: bash verify/compare/ohos.sh ${{ matrix.abi }} cmp ${{ matrix.accel == 'tcg' && 20 || 1 }}
+        run: bash verify/compare/ohos.sh ${{ matrix.abi }} cmp ${{ matrix.accel == 'tcg' && 5 || 1 }}
       - name: Compare
         run: bash verify/compare/report.sh "libsmb2_ohos-${{ matrix.abi }}.so" cmp
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

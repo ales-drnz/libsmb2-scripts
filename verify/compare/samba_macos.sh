@@ -45,8 +45,8 @@ cat > "$conf" <<CONF
   pid directory = $root/run
   ncalrpc dir = $root/ncalrpc
   log file = $root/logs/log.%m
-  # Enough to name the cause of a refusal; the logs print only on failure.
-  log level = 3
+  # Every line more makes each call slower, a lot on these machines.
+  log level = 1
   # macOS has no user.* extended attributes, where Samba keeps the DOS
   # attributes and NT ACLs by default: without them a create failed with
   # STATUS_ACCESS_DENIED. The modes alone stand in.

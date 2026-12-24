@@ -20,8 +20,9 @@ docker pull -q "$image"
 docker pull -q "$python"
 prop() { docker exec droid /system/bin/getprop "$1" 2> /dev/null || true; }
 running() { [ "$(docker inspect -f '{{.State.Running}}' droid)" = true ]; }
-# Android's init now and then ends the container as it boots: three starts.
-for start in 1 2 3; do
+# Android's init now and then ends the container as it boots, three times in a
+# row too (exit 129): eight starts.
+for start in 1 2 3 4 5 6 7 8; do
   docker run -d --privileged --name droid -v "$jobs:/data/local/tmp/jobs" "$image" \
     androidboot.redroid_gpu_mode=guest > /dev/null
   for _ in $(seq 60); do
@@ -32,7 +33,8 @@ for start in 1 2 3; do
   echo "::warning::start $start of Android ended: $(docker inspect -f 'exit {{.State.ExitCode}} {{.State.Error}}' droid)"
   docker logs --tail 20 droid
   docker rm -f droid > /dev/null
-  [ "$start" != 3 ] || { echo "::error::Android did not stay up in three starts"; exit 1; }
+  [ "$start" != 8 ] || { echo "::error::Android did not stay up in eight starts"; exit 1; }
+  sleep 5
 done
 echo "Android $(prop ro.build.version.release), $(prop ro.product.cpu.abi), boot completed: $(prop sys.boot_completed)"
 docker exec droid /system/bin/chmod 755 /data/local/tmp/jobs/smb_compare
