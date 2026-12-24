@@ -9,17 +9,12 @@
 # it directly.
 
 # ── libsmb2 ──────────────────────────────────────────────────────────────────
-# Pinned to upstream master at 2026-12-23 (libsmb2-7.0.0-129-gcd6862a).
-# Since the previous release's pin (e6b47fe) upstream took five of the local
-# patches whole: directories opened with FILE_SHARE_DELETE (c8154e8), the
-# empty buffer of a share enumeration (4f8efbe), the status of a CLOSE that
-# fails in a compound (cf7726f, cd6862a), a truncate that fails on a
-# directory (dabcfc6) and 64-bit socket handles on Windows (7164161); and
-# most of two more: rmdir and unlink that fail on the wrong kind of file
-# (cf7726f, cd6862a) and the unsigned TREE_CONNECT of a guest or anonymous
-# session (0ebee03, 4f13aab, 3ac94fa). An anonymous session is opened only
-# without a user name (e6a87a6): a name with no password is a logon with an
-# empty password. The rest is libdcerpc, which is not built here.
+# Pinned to upstream master at 2026-12-23 (libsmb2-7.0.0-131-g994bc15).
+# Since the previous release's pin (cd6862a) upstream took the patch that
+# sends ECHO outside the session (994bc15, and cceea9c for libsmb2's own
+# server); nothing else changed. An anonymous session is opened only without
+# a user name (e6a87a6): a name with no password is a logon with an empty
+# password.
 #
 # OpenSSL is on (HAVE_OPENSSL in config.h): libsmb2 signs and seals through
 # libcrypto, and offers AES-128-GCM and AES-256-GCM ahead of AES-128-CCM on
@@ -35,16 +30,16 @@
 # On bump: update LIBSMB2_COMMIT + LIBSMB2_TARBALL_SHA256 (sha256sum of the
 # GitHub codeload tarball), re-run every patch (they fail loudly if an anchor
 # drifted), and rebuild all platforms.
-export LIBSMB2_COMMIT="${LIBSMB2_COMMIT:-cd6862afd091a4c19ef75f0a8dd55977647793ba}"
-export LIBSMB2_TARBALL_SHA256="${LIBSMB2_TARBALL_SHA256:-c23764e93c5376312b617aaf640d07dc3f92458d724bc3ff9ade58dede546643}"
+export LIBSMB2_COMMIT="${LIBSMB2_COMMIT:-994bc153788935882a3079ca2dfc355312d37aba}"
+export LIBSMB2_TARBALL_SHA256="${LIBSMB2_TARBALL_SHA256:-c1d1c363eb3e06fde559088afcc56a8bd59e21f968d4e2781b67f6e8b06e7df4}"
 
 # Human-readable marker of what the commit is (informational only —
 # the commit hash above is what the build actually uses).
-export LIBSMB2_VERSION="${LIBSMB2_VERSION:-7.0.0+git20261223.cd6862a}"
+export LIBSMB2_VERSION="${LIBSMB2_VERSION:-7.0.0+git20261223.994bc15}"
 
 # Numeric form for Apple bundle versions (CFBundleShortVersionString):
-# `git describe` of the pin is libsmb2-7.0.0-129-gcd6862a.
-export LIBSMB2_BUNDLE_VERSION="${LIBSMB2_BUNDLE_VERSION:-7.0.129}"
+# `git describe` of the pin is libsmb2-7.0.0-131-g994bc15.
+export LIBSMB2_BUNDLE_VERSION="${LIBSMB2_BUNDLE_VERSION:-7.0.131}"
 
 # ── OpenSSL ──────────────────────────────────────────────────────────────────
 # libcrypto for libsmb2's signing and sealing (AES-128/256-GCM, AES-128-CCM,
