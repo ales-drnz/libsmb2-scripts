@@ -74,7 +74,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           bash .github/scripts/credit_check_test.sh
-          bash .github/scripts/credit_check.sh
+          TAGS='libsmb2-r*' bash .github/scripts/credit_check.sh
 
   # What a hostile server once did to the client (a crash, a use after free,
   # a call that never returns) stays fixed: every case of

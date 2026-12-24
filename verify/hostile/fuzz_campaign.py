@@ -96,7 +96,7 @@ def main():
             outcome = 'CRASH'
         elif not [e for e in events if e != 'idle-close']:
             outcome = 'no-mutation'
-        elif re.search(r'rc=-\d+', out.replace('unlink     rc=-2', '')) or 'NULL' in out:
+        elif re.search(r'rc=-\d+', out.replace('unlink_gone rc=-2', '')) or 'NULL' in out:
             outcome = 'error-returned'
         else:
             outcome = 'accepted'
