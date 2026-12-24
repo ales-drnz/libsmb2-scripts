@@ -138,11 +138,27 @@ class Server:
         self.p.stdout.close()
 
 
-def run_case(client, library, host, server, case):
+class NotStarted(Exception):
+    pass
+
+
+def run_case(client, library, host, server, case, wait=3):
+    """The outcome of a case. A client that did not start is asked again: the
+    link to an emulator can drop for a moment."""
+    for _ in range(4):
+        try:
+            return start_case(client, library, host, server, case)
+        except NotStarted:
+            time.sleep(wait)
+    return start_case(client, library, host, server, case)
+
+
+def start_case(client, library, host, server, case):
     command = client + [library, 'hostile', '%s:%d' % (host, case['port']), case['ops'],
                         str(TIMEOUT), '0x%04x' % case['ver'], '1' if case['anon'] else '0']
     asked = time.monotonic()
-    p = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    # Unbuffered: communicate() does not give what readline() took ahead.
+    p = subprocess.Popen(command, bufsize=0, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     # A simulator that has just booted can take half a minute to start a
     # program: the clock runs from the line it prints once it has the library.
     late = threading.Timer(START, p.kill)
@@ -161,7 +177,7 @@ def run_case(client, library, host, server, case):
     if 'OVERRUN' in out:
         return 'overrun'
     if first.strip() != b'ready':
-        raise RuntimeError('%s did not start: exit code %s\n%s%s' % (
+        raise NotStarted('%s did not start: exit code %s\n%s%s' % (
             shlex.join(command), p.returncode, first.decode('utf-8', 'replace'), err.decode('utf-8', 'replace')))
     if p.returncode != 0:
         return 'crash'

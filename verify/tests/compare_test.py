@@ -110,6 +110,29 @@ class Compare(unittest.TestCase):
         cr.load_expected(os.path.join(ROOT, 'verify', 'compare', 'expected_changes.txt'), 'r1')
 
 
+class RunCase(unittest.TestCase):
+    CASE = dict(name='x', port=1, ops='e', ver=0, anon=False, wall=0)
+
+    def outcome(self, code, hit=True):
+        class Server:
+            def hit_since(self, *_):
+                return hit
+        return cr.run_case([sys.executable, '-c', code], 'lib', '127.0.0.1', Server(), self.CASE, wait=0)
+
+    def test_outcomes(self):
+        # In one write, as a pipe may give them: the second line is not lost.
+        self.assertEqual(self.outcome("print('ready\\nconnect: -5 no')"), 'clean error')
+        self.assertEqual(self.outcome("print('ready\\n  2 shares')"), 'accepted')
+        self.assertEqual(self.outcome("print('ready')", hit=False), 'not reached')
+        self.assertEqual(self.outcome("print('ready\\npread: OVERRUN, 9 bytes for 1'); exit(3)"), 'overrun')
+        self.assertEqual(self.outcome("import os; print('ready', flush=True); os.abort()"), 'crash')
+        self.assertEqual(self.outcome("import time; print('ready', flush=True); time.sleep(2); print('echo: -5 no')"), 'timeout')
+
+    def test_a_client_that_does_not_start(self):
+        with self.assertRaisesRegex(cr.NotStarted, 'no such library'):
+            self.outcome("import sys; sys.exit('no such library')")
+
+
 class Serve(unittest.TestCase):
     def test_a_hit_names_its_case(self):
         import socket

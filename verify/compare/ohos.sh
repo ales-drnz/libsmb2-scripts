@@ -30,6 +30,8 @@ while IFS= read -r line; do
   case "$line" in rc=*) code="${line#rc=}" ;; *) printf '%s\n' "$line" ;; esac
 done < <(LD_LIBRARY_PATH="$OHOS_SDK/toolchains" "$OHOS_SDK/toolchains/hdc" -t "$HDC_TARGET" \
   shell "/data/local/tmp/compare/smb_compare $*; c=\$?; echo; echo rc=\$c" | sed -u 's/\r//g')
+# 9 is hdc without the device: the next start finds it connected.
+[ "$code" != 9 ] || LD_LIBRARY_PATH="$OHOS_SDK/toolchains" "$OHOS_SDK/toolchains/hdc" tconn "$HDC_TARGET" >&2 || true
 exit "$code"
 SH
 chmod +x "$out/client.sh"
