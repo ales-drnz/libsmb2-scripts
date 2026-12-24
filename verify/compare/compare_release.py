@@ -48,6 +48,7 @@ HOSTILE = os.path.join(HERE, '..', 'hostile')
 # or make an allocation fail inside the library: run_sweep.sh runs them.
 CALLS = set('dsorwftycklvemniuUERLWHPB')
 TIMEOUT = 2
+START = 180
 ERRORS = {'timeout', 'clean error'}
 BAD = {'crash', 'overrun', 'no return'}
 # dart_smb2 connects with one of these, whatever the server.
@@ -140,22 +141,31 @@ class Server:
 def run_case(client, library, host, server, case):
     command = client + [library, 'hostile', '%s:%d' % (host, case['port']), case['ops'],
                         str(TIMEOUT), '0x%04x' % case['ver'], '1' if case['anon'] else '0']
+    asked = time.monotonic()
+    p = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    # A simulator that has just booted can take half a minute to start a
+    # program: the clock runs from the line it prints once it has the library.
+    late = threading.Timer(START, p.kill)
+    late.start()
+    first = p.stdout.readline()
+    late.cancel()
     t0 = time.monotonic()
-    # A client in an emulator takes longer to start than here.
-    wall = (case['wall'] or 3 * TIMEOUT + 4) + 10
     try:
-        p = subprocess.run(command, stdin=subprocess.DEVNULL, capture_output=True, timeout=wall)
+        out, err = p.communicate(timeout=(case['wall'] or 3 * TIMEOUT + 4) + 10)
     except subprocess.TimeoutExpired:
+        p.kill()
+        p.communicate()
         return 'no return'
     took = time.monotonic() - t0
-    out = p.stdout.decode('utf-8', 'replace')
+    out = out.decode('utf-8', 'replace')
     if 'OVERRUN' in out:
         return 'overrun'
-    if p.returncode == 2:  # it did not even start
-        sys.exit('%s\n%s' % (shlex.join(command), p.stderr.decode('utf-8', 'replace')))
+    if first.strip() != b'ready':
+        raise RuntimeError('%s did not start: exit code %s\n%s%s' % (
+            shlex.join(command), p.returncode, first.decode('utf-8', 'replace'), err.decode('utf-8', 'replace')))
     if p.returncode != 0:
         return 'crash'
-    if not server.hit_since(case['name'], t0):
+    if not server.hit_since(case['name'], asked):
         return 'not reached'
     if re.search(r'^[^ ].*: -\d+ ', out, re.M):
         return 'timeout' if took >= TIMEOUT - 0.05 else 'clean error'

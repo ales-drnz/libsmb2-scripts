@@ -25,11 +25,12 @@ hdc shell "chmod 755 $at/smb_compare"
 # hdc shell always ends with 0: the exit code comes back as a line.
 cat > "$out/client.sh" <<'SH'
 #!/usr/bin/env bash
-out="$(LD_LIBRARY_PATH="$OHOS_SDK/toolchains" "$OHOS_SDK/toolchains/hdc" -t "$HDC_TARGET" \
-  shell "/data/local/tmp/compare/smb_compare $*; c=\$?; echo; echo rc=\$c")"
-printf '%s\n' "${out%rc=*}" | tr -d '\r'
-code="${out##*rc=}"
-exit "$(printf '%s' "${code:-9}" | tr -dc '0-9')"
+code=9
+while IFS= read -r line; do
+  case "$line" in rc=*) code="${line#rc=}" ;; *) printf '%s\n' "$line" ;; esac
+done < <(LD_LIBRARY_PATH="$OHOS_SDK/toolchains" "$OHOS_SDK/toolchains/hdc" -t "$HDC_TARGET" \
+  shell "/data/local/tmp/compare/smb_compare $*; c=\$?; echo; echo rc=\$c" | sed -u 's/\r//g')
+exit "$code"
 SH
 chmod +x "$out/client.sh"
 python3 "$ROOT/verify/compare/compare_release.py" run --client "bash $out/client.sh" \

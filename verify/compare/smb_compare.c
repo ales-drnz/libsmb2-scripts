@@ -16,7 +16,8 @@
  *       write to: it works in the folder libsmb2_compare, and removes it;
  *   smb_compare <library> hostile <host:port> <calls> <timeout> <dialect> <anonymous>
  *       the calls that reach a case of hostile_server.py, by the letters of
- *       verify/hostile/harness.c. Prints a line for each one that failed.
+ *       verify/hostile/harness.c. Prints "ready", then a line for each one
+ *       that failed.
  *
  * The fields are separated by tabs. Exit code 0 unless it could not start:
  * the verdict is compare_release.py's. It compiles against the patched
@@ -439,6 +440,8 @@ static int hostile(char **a)
         uint8_t *buf = calloc(1, 8 * 1024 * 1024);
         uint64_t size;
 
+        printf("ready\n");
+        fflush(stdout);
         if (strchr(a[1], 'E')) {
                 smb2 = context(user, "testpass", version, 0, 0, timeout);
                 rc = p_connect_share(smb2, a[0], "IPC$", "testuser");
