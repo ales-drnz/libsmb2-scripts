@@ -464,14 +464,12 @@ p.replace(
 )
 p.replace(
     "lib/socket.c",
-    "                smb2->fd = fd;\n"
-    "\n"
-    "                smb2_close_connecting_fds(smb2);\n",
+    "                }\n"
+    "                smb2->fd = fd;\n",
+    "                }\n"
     "                smb2->fd = fd;\n"
     "                smb2->written = 0;\n"
-    "                smb2->delivered = 0;\n"
-    "\n"
-    "                smb2_close_connecting_fds(smb2);\n",
+    "                smb2->delivered = 0;\n",
 )
 
 # ── what the API promises ────────────────────────────────────────────────────

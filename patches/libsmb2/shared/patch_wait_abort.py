@@ -28,8 +28,8 @@ filled so far is copied, and what is still to be written of a request,
 copied whole (one sent already is left alone, as its buffers may be
 gone); each one stays queued until its reply is read, so the stream
 keeps its framing and the credits come back, or, with smb2_set_timeout(),
-until its deadline, when it times out and is freed as any request (a
-CREATE answered later leaves its handle open); each request of the call
+until its deadline, when it times out and is freed as any request (but
+for a CREATE: see patch_late_create.py); each request of the call
 sent whole gets a CANCEL, unless its reply has started to come, and one
 written only in part gets none; the PDU an open or an opendir holds stays
 the call's until it returns, then goes with its reply as the others
@@ -125,10 +125,10 @@ p.replace(
     " * 3.2.4.24): one sent whole gets a CANCEL, unless its reply has started\n"
     " * to come, and one written only in part gets none. Each one stays\n"
     " * queued until its reply is read or, with smb2_set_timeout(), until its\n"
-    " * deadline passes, when it times out as any request does and is freed:\n"
-    " * a CREATE answered after that leaves its handle open. None is carried\n"
-    " * over to a new connection, and a handle the call opened, and would\n"
-    " * have closed or returned, is closed when the reply comes. Nothing of\n"
+    " * deadline passes, when it times out as any request does and is freed,\n"
+    " * but for one that opens a file, which stays to close it. None is\n"
+    " * carried over to a new connection, and a handle the call opened, and\n"
+    " * would have closed or returned, is closed when the reply comes. Nothing of\n"
     " * the caller is used once the call has returned: a read goes on into a\n"
     " * buffer of its own, and what is still to be written of a request, the\n"
     " * data of a write among it, is copied first. Every request queued when\n"
@@ -552,8 +552,9 @@ p.replace(
     "                /* The tree id as sent: once an interim reply has come,\n"
     "                 * header.async.async_id holds its AsyncId in its place. */\n"
     "                smb2_get_uint32(&pdu->out.iov[0], 36, &os[i]->tree_id);\n"
-    "                os[i]->close_created = pdu->header.command == SMB2_CREATE &&\n"
-    "                        !*has_close;\n"
+    "                /* smb2_queue_pdu() knows whether its own compound closes\n"
+    "                 * it: a batch has many in flight. */\n"
+    "                os[i]->close_created = pdu->leaves_open;\n"
     "                body = pdu->out.niov > 1 ? &pdu->out.iov[1] : NULL;\n"
     "                if (pdu->header.command == SMB2_QUERY_DIRECTORY &&\n"
     "                    !*has_close && body != NULL &&\n"

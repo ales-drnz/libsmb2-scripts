@@ -260,7 +260,7 @@ query_info_header_only	clean-error
 query_info_error_status_success_body	accepted
 query_info_success_status_error_body	accepted
 query_info_warning_status_error_body	accepted
-query_info_info_status_0x40000000	MEMORY	upstream leak: smb2_process_query_info_variable keeps the buffer of a reply that fails to decode
+query_info_info_status_0x40000000	accepted
 query_info_junk_tail	accepted
 set_info_structsize_0	accepted
 set_info_structsize_65535	accepted
@@ -284,7 +284,7 @@ ioctl_header_only	clean-error
 ioctl_error_status_success_body	clean-error
 ioctl_success_status_error_body	clean-error
 ioctl_warning_status_error_body	clean-error
-ioctl_info_status_0x40000000	MEMORY	upstream leak: smb2_process_ioctl_variable keeps the buffer of a reply that fails to decode
+ioctl_info_status_0x40000000	clean-error
 ioctl_junk_tail	accepted
 tree_disconnect_structsize_0	accepted
 tree_disconnect_structsize_65535	accepted
@@ -447,8 +447,8 @@ create_size_ffff	accepted
 create_oplock_ff	accepted
 qinfo_all_info_outlen_0	clean-error
 qinfo_all_info_outlen_0_with_data	clean-error
-qinfo_all_info_outlen_1	MEMORY	upstream leak: smb2_process_query_info_variable keeps the decode_file_all_info buffer of a reply that fails to decode
-qinfo_all_info_half	MEMORY	upstream leak: smb2_process_query_info_variable keeps the decode_file_all_info buffer of a reply that fails to decode
+qinfo_all_info_outlen_1	clean-error
+qinfo_all_info_half	clean-error
 qinfo_all_info_minus_1	accepted
 qinfo_all_info_outlen_gt_pdu	clean-error
 qinfo_all_info_outlen_ffffffff	clean-error
@@ -462,9 +462,9 @@ qinfo_all_info_all_ff	accepted
 qinfo_all_info_all_00	accepted
 qinfo_attribute_tag_outlen_0	accepted
 qinfo_attribute_tag_outlen_0_with_data	accepted
-qinfo_attribute_tag_outlen_1	MEMORY	upstream leak: smb2_process_query_info_variable keeps the buffer of a reply that fails to decode
-qinfo_attribute_tag_half	MEMORY	upstream leak: smb2_process_query_info_variable keeps the buffer of a reply that fails to decode
-qinfo_attribute_tag_minus_1	MEMORY	upstream leak: smb2_process_query_info_variable keeps the buffer of a reply that fails to decode
+qinfo_attribute_tag_outlen_1	clean-error
+qinfo_attribute_tag_half	clean-error
+qinfo_attribute_tag_minus_1	clean-error
 qinfo_attribute_tag_outlen_gt_pdu	clean-error
 qinfo_attribute_tag_outlen_ffffffff	clean-error
 qinfo_attribute_tag_offset_0	clean-error
@@ -477,9 +477,9 @@ qinfo_attribute_tag_all_ff	accepted
 qinfo_attribute_tag_all_00	accepted
 qinfo_fs_full_size_outlen_0	clean-error
 qinfo_fs_full_size_outlen_0_with_data	clean-error
-qinfo_fs_full_size_outlen_1	MEMORY	upstream leak: smb2_process_query_info_variable keeps the buffer of a reply that fails to decode
-qinfo_fs_full_size_half	MEMORY	upstream leak: smb2_process_query_info_variable keeps the buffer of a reply that fails to decode
-qinfo_fs_full_size_minus_1	MEMORY	upstream leak: smb2_process_query_info_variable keeps the buffer of a reply that fails to decode
+qinfo_fs_full_size_outlen_1	clean-error
+qinfo_fs_full_size_half	clean-error
+qinfo_fs_full_size_minus_1	clean-error
 qinfo_fs_full_size_outlen_gt_pdu	clean-error
 qinfo_fs_full_size_outlen_ffffffff	clean-error
 qinfo_fs_full_size_offset_0	clean-error
@@ -492,8 +492,8 @@ qinfo_fs_full_size_all_ff	accepted
 qinfo_fs_full_size_all_00	accepted
 qinfo_all_info_fstat_outlen_0	clean-error
 qinfo_all_info_fstat_outlen_0_with_data	clean-error
-qinfo_all_info_fstat_outlen_1	MEMORY	upstream leak: smb2_process_query_info_variable keeps the decode_file_all_info buffer of a reply that fails to decode
-qinfo_all_info_fstat_half	MEMORY	upstream leak: smb2_process_query_info_variable keeps the decode_file_all_info buffer of a reply that fails to decode
+qinfo_all_info_fstat_outlen_1	clean-error
+qinfo_all_info_fstat_half	clean-error
 qinfo_all_info_fstat_minus_1	accepted
 qinfo_all_info_fstat_outlen_gt_pdu	clean-error
 qinfo_all_info_fstat_outlen_ffffffff	clean-error
@@ -518,8 +518,8 @@ qinfo_all_info_size_ffff	accepted
 qinfo_fs_values_all_ff	accepted
 qinfo_fs_values_zero_units	accepted
 qinfo_fs_values_overflow	accepted
-qinfo_buffer_overflow_status	MEMORY	upstream leak: smb2_process_query_info_variable keeps the buffer of a reply that fails to decode
-qinfo_buffer_overflow_short	MEMORY	upstream leak: smb2_process_query_info_variable keeps the buffer of a reply that fails to decode
+qinfo_buffer_overflow_status	clean-error
+qinfo_buffer_overflow_short	clean-error
 compound_next0_0	timeout
 compound_next0_8	clean-error
 compound_next0_32	clean-error
@@ -562,7 +562,7 @@ compound_127_unknown	clean-error
 compound_unlink_create_denied	accepted
 compound_unlink_setinfo_fails	clean-error
 compound_unlink_close_fails	clean-error
-compound_first_fails_rest_ok	MEMORY	upstream leak: smb2_process_query_info_variable keeps the buffer of a reply that fails to decode
+compound_first_fails_rest_ok	clean-error
 compound_qinfo_fails	accepted
 compound_close_fails	clean-error
 compound_readlink_ioctl_fails	clean-error
@@ -570,15 +570,15 @@ compound_readlink_create_fails	clean-error
 compound_mkdir_close_fails	clean-error
 compound_rename_setinfo_fails	clean-error
 compound_pending_inside	clean-error
-readlink_substitute_len_ffff	MEMORY	upstream leak: smb2_process_ioctl_variable keeps the buffer of a reply that fails to decode
-readlink_substitute_off_ffff	MEMORY	upstream leak: smb2_process_ioctl_variable keeps the buffer of a reply that fails to decode
-readlink_substitute_off_len_past	MEMORY	upstream leak: smb2_process_ioctl_variable keeps the buffer of a reply that fails to decode
-readlink_print_len_ffff	MEMORY	upstream leak: smb2_process_ioctl_variable keeps the buffer of a reply that fails to decode
-readlink_print_off_ffff	MEMORY	upstream leak: smb2_process_ioctl_variable keeps the buffer of a reply that fails to decode
+readlink_substitute_len_ffff	clean-error
+readlink_substitute_off_ffff	clean-error
+readlink_substitute_off_len_past	clean-error
+readlink_print_len_ffff	clean-error
+readlink_print_off_ffff	clean-error
 readlink_substitute_odd_len	accepted
-readlink_data_len_0	MEMORY	upstream leak: smb2_process_ioctl_variable keeps the buffer of a reply that fails to decode
-readlink_data_len_ffff	MEMORY	upstream leak: smb2_process_ioctl_variable keeps the buffer of a reply that fails to decode
-readlink_data_len_4	MEMORY	upstream leak: smb2_process_ioctl_variable keeps the buffer of a reply that fails to decode
+readlink_data_len_0	clean-error
+readlink_data_len_ffff	clean-error
+readlink_data_len_4	clean-error
 readlink_tag_mount_point	accepted
 readlink_tag_unknown	clean-error
 readlink_tag_0	clean-error
@@ -589,13 +589,13 @@ readlink_target_4095_chars	accepted
 readlink_target_2048_cjk	accepted
 readlink_target_16000_chars	accepted
 readlink_buffer_cut_0	clean-error
-readlink_buffer_cut_1	MEMORY	upstream leak: smb2_process_ioctl_variable keeps the buffer of a reply that fails to decode
-readlink_buffer_cut_4	MEMORY	upstream leak: smb2_process_ioctl_variable keeps the buffer of a reply that fails to decode
-readlink_buffer_cut_7	MEMORY	upstream leak: smb2_process_ioctl_variable keeps the buffer of a reply that fails to decode
-readlink_buffer_cut_8	MEMORY	upstream leak: smb2_process_ioctl_variable keeps the buffer of a reply that fails to decode
-readlink_buffer_cut_12	MEMORY	upstream leak: smb2_process_ioctl_variable keeps the buffer of a reply that fails to decode
-readlink_buffer_cut_19	MEMORY	upstream leak: smb2_process_ioctl_variable keeps the buffer of a reply that fails to decode
-readlink_buffer_cut_20	MEMORY	upstream leak: smb2_process_ioctl_variable keeps the buffer of a reply that fails to decode
+readlink_buffer_cut_1	clean-error
+readlink_buffer_cut_4	clean-error
+readlink_buffer_cut_7	clean-error
+readlink_buffer_cut_8	clean-error
+readlink_buffer_cut_12	clean-error
+readlink_buffer_cut_19	clean-error
+readlink_buffer_cut_20	clean-error
 readlink_surrogates	accepted
 ioctl_out_offset_0	clean-error
 ioctl_out_offset_64	clean-error
@@ -605,7 +605,7 @@ ioctl_out_offset_past_end	clean-error
 ioctl_out_count_gt_pdu	clean-error
 ioctl_out_count_ffffffff	clean-error
 ioctl_out_count_0	clean-error
-ioctl_out_count_4	MEMORY	upstream leak: smb2_process_ioctl_variable keeps the buffer of a reply that fails to decode
+ioctl_out_count_4	clean-error
 ioctl_in_count_ffffffff	clean-error
 ioctl_in_count_fffffff9_wrap	clean-error
 ioctl_in_off_ffffffff	clean-error
@@ -613,7 +613,7 @@ ioctl_in_count_8_before_out	accepted
 ioctl_in_count_8_out_off_112	accepted
 ioctl_out_offset_120_padded	accepted
 ioctl_ctlcode_mismatch	clean-error
-ioctl_buffer_overflow_status	MEMORY	upstream leak: smb2_process_ioctl_variable keeps the buffer of a reply that fails to decode
+ioctl_buffer_overflow_status	clean-error
 shareenum_bind_short_10	clean-error
 shareenum_bind_short_24	clean-error
 shareenum_bind_short_27	clean-error

@@ -12,6 +12,14 @@
 - `patch_batch.py`: a batch cut short by the connection reports the status of that, not one of an earlier request, and copies work on ksmbd.
 - `patch_file_compound.py`: a write whose compound would be longer than MaxWriteSize is refused with `-E2BIG` before it is sent, as Windows drops the connection on it.
 - `patch_ksmbd_error_signature.py` accepts the signature ksmbd puts on a READ of 0 bytes.
+- `patch_connect_addresses.py`: a connect to a server with several addresses tries them all, and one made again on the same context after a failure no longer writes past the end of an array.
+- `patch_late_create.py`: a file or directory that the server opens after the request has timed out is closed.
+- `patch_wait_abort.py`: a batch copy that is interrupted closes every file it had asked to open.
+- `patch_no_sigpipe.py`: a server that closes the connection while a request is sent no longer raises `SIGPIPE` on Linux, Android and Apple systems.
+- `patch_session_signature_failure.py`: a connect that cannot compute the signature of the session closes the connection.
+- `patch_reply_output.py`: `stat`, `fstat`, `statvfs` and `readlink` no longer leak the output of a reply that is an error.
+- `patch_alloc_failures.py`: a `QUERY_INFO` or reparse point reply that cannot be decoded no longer leaks, and an open with a lease or a logon that runs out of memory fails instead of crashing.
+- `patch_closed_socket_events.py`: the `change_events` callback is no longer called for a closed socket.
 
 **Removed**
 - `patch_nterror_reporting.py` and `patch_windows_headers.py`, which upstream no longer needs.
