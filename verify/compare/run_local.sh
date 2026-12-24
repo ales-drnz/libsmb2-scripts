@@ -21,6 +21,7 @@ esac
 for tool in docker gh python3 cc; do
   command -v "$tool" >/dev/null || { echo "error: $tool is not installed" >&2; exit 1; }
 done
+gh auth status >/dev/null 2>&1 || { echo "error: gh is not signed in: gh auth login" >&2; exit 1; }
 [ -f sources/libsmb2-src/include/smb2/libsmb2.h ] || bash scripts/export_sources.sh
 mkdir -p "$work"
 bash verify/compare/fetch.sh "$asset" "$work" "$slice"

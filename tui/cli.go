@@ -106,7 +106,11 @@ func printList() {
 		if !t.Available() {
 			avail = "  (" + t.unavailReason() + ")"
 		}
-		fmt.Printf("  %-20s %s%s\n", t.Key, t.Label, avail)
+		what := t.Label
+		if t.Desc != "" {
+			what = t.Desc
+		}
+		fmt.Printf("  %-20s %s%s\n", t.Key, what, avail)
 	}
 	fmt.Println()
 }

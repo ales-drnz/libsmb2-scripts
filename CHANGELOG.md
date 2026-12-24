@@ -27,6 +27,17 @@
 **Added**
 - The hostile server answers more slowly than the timeout, and leaves a read unanswered while it answers the rest.
 - The hostile server sends whole replies with `STATUS_MORE_PROCESSING_REQUIRED`, an error status that libsmb2 parses all the same.
+- A Build runs each library beside the one of the last published release, on its own system: the exports, 60 calls on a real SMB server for each dialect and protection, and the cases of the hostile server. `./build compare` does it for the library of the computer.
+- `.github/ci/release_gate.sh` refuses a Build in which a library was not compared, or any job is not green.
+
+### Orchestrator
+**Added**
+- `./build samba`, `./build hostile` and `./build check-patches` run the tests on the patched sources.
+
+**Changed**
+- The TUI has five tabs, shows the step each build has reached, and gives the results of Verify and Compare library by library.
+- An image that does not build stops only the builds that need it.
+- The scripts of each platform share their common parts, in `scripts/shared/` and `scripts/verify/`.
 
 ## [0.7.4] - 24-12-2026
 
