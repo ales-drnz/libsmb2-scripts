@@ -2,8 +2,7 @@
 
 ### All platforms
 **Added**
-- `patch_timeout_progress.py`: a request no longer times out while bytes arrive, or leave a socket that was full.
-- `patch_timeout_strict.py`: `smb2_set_strict_timeout()`, for the requests that keep a fixed deadline.
+- `patch_timeout_progress.py`: a request no longer times out while bytes arrive, or leave a socket that was full; `smb2_set_strict_timeout()` is for the requests that keep a fixed deadline.
 
 **Changed**
 - `patch_opendir_compound.py`: a directory with more entries than one round trip brings goes on from the same handle instead of starting again, and the listing no longer waits for the CLOSE; `smb2_dir_is_closing()` tells whether the server has closed the directory.

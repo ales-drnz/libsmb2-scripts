@@ -280,8 +280,7 @@ Every patch is a Python script with a docstring that says why it exists. It find
 | `patch_session_setup_signed.py` | shared | requires a signed final session setup reply on SMB 3.1.1 for a session that is not guest or null, and compares signatures in constant time |
 | `patch_signing_gmac.py` | shared | signs with AES-GMAC on SMB 3.1.1 when the server offers it, instead of AES-CMAC |
 | `patch_tcp_keepalive.py` | shared | turns on TCP keepalive with short times (60 s idle, 10 s apart, 3 probes), so a peer gone without a FIN is found in about 90 seconds |
-| `patch_timeout_progress.py` | shared | keeps a request past its timeout while bytes arrive, or leave a socket that was full, until none did for that time or the reply to a request made after the deadline came first; a server that answers nothing is found as soon as before |
-| `patch_timeout_strict.py` | shared | adds `smb2_set_strict_timeout()`, for the requests that expire at their timeout all the same: those nobody waits for |
+| `patch_timeout_progress.py` | shared | keeps a request past its timeout while bytes arrive, or leave a socket that was full, until none did for that time or the reply to a request made after the deadline came first; a server that answers nothing is found as soon as before; adds `smb2_set_strict_timeout()`, for the requests nobody waits for, which expire at their timeout all the same |
 | `patch_utimes.py` | shared | adds `smb2_utimes()`, behind `dart_smb2`'s `setFileTimes` |
 | `patch_wait_abort.py` | shared | adds `smb2_set_interrupt_fd()`, which ends the sync call in progress from another thread and keeps the connection up, its requests left to complete as orphans |
 

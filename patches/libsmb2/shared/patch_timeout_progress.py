@@ -23,6 +23,11 @@ Where the system tells how much of it the peer has (Linux and Android
 TIOCOUTQ, Apple SO_NWRITE) those bytes count as leaving; elsewhere only the
 writes to a full socket do.
 
+smb2_set_strict_timeout() keeps the plain deadline for the requests made
+while it is on: the close after a cancelled read, or the echo that checks a
+line, must not hold up the calls behind it for as long as the rest of an
+abandoned reply takes.
+
 The server side of libsmb2 keeps the plain deadline.
 
 Touches:
@@ -69,16 +74,12 @@ p.replace(
     "        uint8_t seal:1;\n"
     "        uint32_t crypt_len;\n"
     "        unsigned char *crypt;\n"
-    "        time_t timeout;\n"
-    "};\n"
-    "\n",
+    "        time_t timeout;\n",
     "        uint8_t seal:1;\n"
     "        uint32_t crypt_len;\n"
     "        unsigned char *crypt;\n"
     "        time_t created;\n"
-    "        time_t timeout;\n"
-    "};\n"
-    "\n",
+    "        time_t timeout;\n",
 )
 p.replace(
     "lib/pdu.c",
@@ -257,17 +258,13 @@ p.replace(
     "        uint32_t crypt_len;\n"
     "        unsigned char *crypt;\n"
     "        time_t created;\n"
-    "        time_t timeout;\n"
-    "};\n"
-    "\n",
+    "        time_t timeout;\n",
     "        uint32_t crypt_len;\n"
     "        unsigned char *crypt;\n"
     "        time_t created;\n"
     "        uint64_t written_end;   /* smb2->written after its last byte */\n"
     "        time_t last_delivered;  /* when we last saw some of it delivered */\n"
-    "        time_t timeout;\n"
-    "};\n"
-    "\n",
+    "        time_t timeout;\n",
 )
 p.replace(
     "include/libsmb2-private.h",
@@ -444,4 +441,76 @@ p.replace(
     " * If you use timeouts",
 )
 
+# smb2_set_strict_timeout()
+p.replace(
+    "include/libsmb2-private.h",
+    "        int timeout;\n",
+    "        int timeout;\n"
+    "        /* dart_smb2: the pdus made while it is set are strict_timeout */\n"
+    "        int strict_timeout;\n",
+)
+p.replace(
+    "include/libsmb2-private.h",
+    "        time_t created;\n",
+    "        uint8_t strict_timeout:1;\n"
+    "        time_t created;\n",
+)
+p.replace(
+    "include/smb2/libsmb2.h",
+    "/*\n"
+    " * Set passthrough-enable.  Passthrough allows command packers\n",
+    "/*\n"
+    " * dart_smb2: with strict != 0 the commands made from now on are aborted at\n"
+    " * their timeout even while bytes arrive. For a command that holds up others\n"
+    " * and can do without its reply.\n"
+    " *\n"
+    " * Default is 0.\n"
+    " */\n"
+    "void smb2_set_strict_timeout(struct smb2_context *smb2, int strict);\n"
+    "\n"
+    "/*\n"
+    " * Set passthrough-enable.  Passthrough allows command packers\n",
+)
+p.replace(
+    "lib/pdu.c",
+    "        pdu->created = time(NULL);\n",
+    "        pdu->created = time(NULL);\n"
+    "        pdu->strict_timeout = smb2->strict_timeout != 0;\n",
+)
+p.replace(
+    "lib/pdu.c",
+    "        if (smb2_is_server(smb2) || !SMB2_VALID_SOCKET(smb2->fd)) {\n"
+    "                return 1;\n"
+    "        }\n"
+    "        if (pdu != smb2->pdu &&",
+    "        if (smb2_is_server(smb2) || !SMB2_VALID_SOCKET(smb2->fd)) {\n"
+    "                return 1;\n"
+    "        }\n"
+    "        if (pdu != smb2->pdu && pdu->strict_timeout) {\n"
+    "                return 1;\n"
+    "        }\n"
+    "        if (pdu != smb2->pdu &&",
+)
+p.replace(
+    "lib/init.c",
+    "void smb2_set_timeout(struct smb2_context *smb2, int seconds)\n"
+    "{\n"
+    "        smb2->timeout = seconds;\n"
+    "}\n",
+    "void smb2_set_timeout(struct smb2_context *smb2, int seconds)\n"
+    "{\n"
+    "        smb2->timeout = seconds;\n"
+    "}\n"
+    "\n"
+    "void smb2_set_strict_timeout(struct smb2_context *smb2, int strict)\n"
+    "{\n"
+    "        smb2->strict_timeout = strict;\n"
+    "}\n",
+)
+p.replace(
+    "lib/libsmb2.syms",
+    "smb2_set_sign\n",
+    "smb2_set_sign\n"
+    "smb2_set_strict_timeout\n",
+)
 p.done("Patched the timeouts: a request waits while bytes move")
