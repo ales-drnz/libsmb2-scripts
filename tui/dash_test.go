@@ -152,3 +152,26 @@ func TestAFailureSkipsWhatNeededIt(t *testing.T) {
 		}
 	}
 }
+
+// The screen is drawn again at every line: it must not read the whole log each
+// time, or a long build slows down with its own output.
+func TestALongLogIsNotReadAtEveryLine(t *testing.T) {
+	it := &item{status: stBuilding}
+	for i := 0; i < 20000; i++ {
+		it.log = append(it.log, "clang -O2 -fstack-protector-strong -c lib/smb2-cmd-negotiate.c -o negotiate.o")
+	}
+	start := time.Now()
+	for i := 0; i < 100; i++ {
+		if e := it.firstError(); e != "" {
+			t.Fatalf("a build that has not failed shows %q", e)
+		}
+	}
+	if took := time.Since(start); took > 200*time.Millisecond {
+		t.Errorf("100 looks at a log of 20000 lines took %s", took)
+	}
+	it.log = append(it.log, "✗ the build stopped")
+	it.status = stFailed
+	if e := it.firstError(); e != "✗ the build stopped" {
+		t.Errorf("the error of a failed build is %q", e)
+	}
+}
