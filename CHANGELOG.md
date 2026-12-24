@@ -1,3 +1,21 @@
+## [0.7.4] - 24-12-2026
+
+### All platforms
+**Changed**
+- The libraries are built from upstream master 994bc15 (libsmb2-7.0.0-131).
+
+**Fixed**
+- `patch_remove_disposition.py`: `smb2_unlink()` is sent a second time only when the server denies the open; when it denied the deletion itself, the second one could succeed and leave the file there.
+
+**Removed**
+- `patch_echo_sessionless.py` (sahlberg/libsmb2#571), which upstream merged.
+
+### Checks
+**Fixed**
+- The hostile server sweep fails on every outcome that is not the expected one: a client that reached no case at all passed.
+- `run_cases.py` counts the errors of `smb2_unlink()`, and the cases without a reply of their own as reached.
+- `credit_check.sh` fails when it cannot check, reads `closes` followed by a URL, and asks for no credit for bots.
+
 ## [0.7.3] - 23-12-2026
 
 ### All platforms
