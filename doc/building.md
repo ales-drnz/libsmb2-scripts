@@ -32,13 +32,18 @@ The libraries, `manifest.json`, `SHA256SUMS` and the licence texts land in `rele
 
 Run `./build`. It has five tabs, opened with the keys 1 to 5. The arrows move, the keys of each tab are at the bottom, and `?` lists all of them.
 
+In the recordings below, the key pressed is at the top right, and `▸▸` marks a build played faster than it ran.
+
 ### Build
 
 One row for each platform, with its architectures. Space selects one, `a` the whole platform and `A` everything your computer builds. Enter starts the builds.
 
 Each build then has a row with its step, its time and the size of the library it wrote. The end of the log is under them, and Enter opens all of it.
 
-<img src="../imgs/tui_build.png" width="100%" alt="A build, each target with its step, its time and the end of the log">
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="../imgs/tui_build.png">
+  <img src="../imgs/tui_build.gif" width="100%" alt="Builds in progress, with the step and the time of each: the log of one is opened, and a queued one is cancelled">
+</picture>
 
 ### Tools
 
@@ -49,19 +54,28 @@ Each build then has a row with its step, its time and the size of the library it
 - **Check patches** applies every patch, in any order.
 - **Export sources** writes the patched tree that `dart_smb2`'s `tool/ffigen.dart` reads to `sources/libsmb2-src/`.
 
-<img src="../imgs/tui_verify.png" width="100%" alt="Verify: one row for each library, with the checks of the selected one">
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="../imgs/tui_verify.png">
+  <img src="../imgs/tui_verify.gif" width="100%" alt="Verify runs on every library, then the checks and the log of one are opened">
+</picture>
 
 ### Docker
 
 See, build or delete the Docker images. The image a build needs is created the first time, and again when `docker/Dockerfile` changes.
 
-<img src="../imgs/tui_docker.png" width="100%" alt="The Docker images of the toolchains, with their size">
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="../imgs/tui_docker.png">
+  <img src="../imgs/tui_docker.gif" width="100%" alt="The Docker images of the toolchains, with their size: one is deleted, with a second press of x">
+</picture>
 
 ### Settings
 
 Three options: keep the build trees, download the sources again, stop at the first failure. The Patches section lists the patch set, each with the reason it exists. Every build applies all of them.
 
-<img src="../imgs/tui_settings.png" width="100%" alt="The patches of libsmb2, with what each one does">
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="../imgs/tui_settings.png">
+  <img src="../imgs/tui_settings.gif" width="100%" alt="An option is switched on, then a patch is opened to read why it exists">
+</picture>
 
 ### Dependencies
 
