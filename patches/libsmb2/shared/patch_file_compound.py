@@ -33,8 +33,10 @@ falls back to the handle API: more than the negotiated MaxReadSize or
 MaxWriteSize (64 KiB without multi-credit), a read whose replies would not
 fit in MaxTransactSize with 4 KiB to spare (ksmbd counts the data against
 that and, past it, drops the CLOSE reply, and before 6.12.121, 6.18.67
-and 7.3.8 signs the wrong one), or a
-compound that charges more credits than are held. A CREATE that fails fails the requests after
+and 7.3.8 signs the wrong one), a
+write that would make the compound longer than MaxWriteSize (Windows drops
+the connection), or a compound that charges more credits than are held. A
+read of 0 bytes is CREATE + CLOSE only. A CREATE that fails fails the requests after
 it in the server too; the callback reports the status of the CREATE, the
 first failure, and the CLOSE only when everything before it succeeded. A
 path that is a symbolic link fails with STATUS_STOPPED_ON_SYMLINK (-ENOLINK),
@@ -538,7 +540,7 @@ p.replace(
     "        struct file_compound_data *fc;\n"
     "        struct smb2_create_request cr_req;\n"
     "        struct smb2_close_request cl_req;\n"
-    "        struct smb2_pdu *pdu, *next_pdu;\n"
+    "        struct smb2_pdu *pdu, *next_pdu = NULL;\n"
     "\n"
     "        if (smb2 == NULL) {\n"
     "                return -EINVAL;\n"
@@ -564,6 +566,15 @@ p.replace(
     "                                         smb2->max_read_size)) {\n"
     "                smb2_set_error(smb2, \"%u bytes do not fit in one %s\",\n"
     "                               count, is_write ? \"write\" : \"read\");\n"
+    "                return -E2BIG;\n"
+    "        }\n"
+    "        /* Windows drops the connection when the whole compound is longer\n"
+    "         * than MaxWriteSize: 512 bytes hold all of it but the data and\n"
+    "         * the name. */\n"
+    "        if (is_write && (uint64_t)count + 512 + 2 * strlen(path) >\n"
+    "            file_compound_max_io(smb2, smb2->max_write_size)) {\n"
+    "                smb2_set_error(smb2, \"%u bytes do not fit in one \"\n"
+    "                               \"compound write\", count);\n"
     "                return -E2BIG;\n"
     "        }\n"
     "        /* ksmbd counts the READ data against a reply buffer of\n"
@@ -663,7 +674,7 @@ p.replace(
     "                        smb2_free_pdu(smb2, next_pdu);\n"
     "                        next_pdu = NULL;\n"
     "                }\n"
-    "        } else {\n"
+    "        } else if (count > 0) {\n"
     "                struct smb2_read_request rd_req;\n"
     "\n"
     "                memset(&rd_req, 0, sizeof(struct smb2_read_request));\n"
@@ -676,7 +687,8 @@ p.replace(
     "                next_pdu = smb2_cmd_read_async(smb2, &rd_req,\n"
     "                                               file_compound_read_cb, fc);\n"
     "        }\n"
-    "        if (next_pdu == NULL) {\n"
+    "        /* A READ of nothing is left out: the CREATE says it all */\n"
+    "        if (next_pdu == NULL && (is_write || count > 0)) {\n"
     "                smb2_set_error(smb2, \"Failed to create %s command\",\n"
     "                               is_write ? \"write\" : \"read\");\n"
     "                smb2_free_pdu(smb2, pdu);\n"
@@ -684,7 +696,9 @@ p.replace(
     "                free(fc);\n"
     "                return -ENOMEM;\n"
     "        }\n"
-    "        smb2_add_compound_pdu(smb2, pdu, next_pdu);\n"
+    "        if (next_pdu != NULL) {\n"
+    "                smb2_add_compound_pdu(smb2, pdu, next_pdu);\n"
+    "        }\n"
     "\n"
     "        /* CLOSE command, but for smb2_open_read() */\n"
     "        if (!keep_open) {\n"
@@ -716,7 +730,7 @@ p.replace(
     "                return -E2BIG;\n"
     "        }\n"
     "\n"
-    "        fc->pending = keep_open ? 2 : 3;\n"
+    "        fc->pending = (keep_open ? 2 : 3) - (!is_write && count == 0);\n"
     "        smb2_queue_pdu(smb2, pdu);\n"
     "        if (smb2->queue_rejected) {\n"
     "                free(fc->whole);\n"

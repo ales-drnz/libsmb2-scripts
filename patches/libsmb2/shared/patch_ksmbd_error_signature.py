@@ -21,8 +21,11 @@ a read past the end of a file, a missing file read in one round trip or a
 share that does not exist failed as a network error instead of reporting
 its status. Debian 13 and OpenWrt 25.12 run the 6.12 LTS kernel.
 
+A READ of 0 bytes that succeeds is signed as an error to a READ is.
+
 When the signature of an error response without error data (the header
-and an error body of 9 bytes, nothing else) does not verify, it is checked
+and an error body of 9 bytes, nothing else), or of a READ response without
+data, does not verify, it is checked
 again under the session's signing key over those layouts. It is accepted
 only when it verifies there, so every byte the client uses is still
 authenticated: nothing is accepted unsigned. Not for AES-GMAC, which ksmbd
@@ -92,10 +95,12 @@ p.replace(
  *    frame has 64 + 16 + 64 + 9 bytes and only the first 73 are signed;
  *    since 7.3 all of them are, but over the second copy of the header
  *    before the signature was written into it.
- * Accept such a signature only on an error response without error data,
- * which carries nothing but the header and its status, and only when it
- * verifies under the signing key over one of those layouts: every byte the
- * client uses is still authenticated. Returns 1 when it does.
+ * A READ of 0 bytes that succeeds is signed as an error to one is.
+ * Accept such a signature only on an error response without error data, or
+ * a READ response without data, which carry nothing but the header and its
+ * status, and only when it verifies under the signing key over one of those
+ * layouts: every byte the client uses is still authenticated. Returns 1 when
+ * it does.
  */
 static int
 smb2_ksmbd_error_signature(struct smb2_context *smb2, const uint8_t *signature)
@@ -106,16 +111,25 @@ smb2_ksmbd_error_signature(struct smb2_context *smb2, const uint8_t *signature)
         size_t len = 0, i;
         const uint8_t *fixed;
 
-        if ((smb2->hdr.status & 0xc0000000) != 0xc0000000 ||
-            smb2->signing_algorithm == SMB2_SIGNING_AES_GMAC ||
+        if (smb2->signing_algorithm == SMB2_SIGNING_AES_GMAC ||
             smb2->header_iov + 1 >= smb2->in.niov ||
             smb2->in.iov[smb2->header_iov + 1].len < 8) {
                 return 0;
         }
-        /* StructureSize 9, ErrorContextCount 0, ByteCount 0 */
         fixed = smb2->in.iov[smb2->header_iov + 1].buf;
-        if (fixed[0] != 9 || fixed[1] != 0 || fixed[2] != 0 ||
-            fixed[4] || fixed[5] || fixed[6] || fixed[7]) {
+        if (smb2->hdr.command == SMB2_READ &&
+            smb2->hdr.status == SMB2_STATUS_SUCCESS) {
+                /* StructureSize 17 */
+                if (fixed[0] != 17) {
+                        return 0;
+                }
+        } else if ((smb2->hdr.status & 0xc0000000) != 0xc0000000 ||
+                   /* StructureSize 9, ErrorContextCount 0 */
+                   fixed[0] != 9 || fixed[2] != 0) {
+                return 0;
+        }
+        /* DataLength 0, or ByteCount 0 */
+        if (fixed[1] || fixed[4] || fixed[5] || fixed[6] || fixed[7]) {
                 return 0;
         }
         for (i = smb2->header_iov; i < (size_t)smb2->in.niov; i++) {

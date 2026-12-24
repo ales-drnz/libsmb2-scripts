@@ -9,7 +9,9 @@
 - `patch_ksmbd_error_signature.py` compares signatures with the function of `patch_session_setup_signed.py`.
 
 **Fixed**
-- `patch_batch.py`: a batch cut short by the connection reports the status of that, not one of an earlier request.
+- `patch_batch.py`: a batch cut short by the connection reports the status of that, not one of an earlier request, and copies work on ksmbd.
+- `patch_file_compound.py`: a write whose compound would be longer than MaxWriteSize is refused with `-E2BIG` before it is sent, as Windows drops the connection on it.
+- `patch_ksmbd_error_signature.py` accepts the signature ksmbd puts on a READ of 0 bytes.
 
 **Removed**
 - `patch_nterror_reporting.py` and `patch_windows_headers.py`, which upstream no longer needs.

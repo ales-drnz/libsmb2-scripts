@@ -20,6 +20,11 @@ only sent once the copy succeeded, and a copy that failed removes its
 temporary file the same way. A file of more than 16 MiB is refused with
 -E2BIG: it is not one request.
 
+ksmbd (6.8 and 7.0) answers two of these requests wrongly: the resume key
+asked for with the CREATE does not name the file, and the CLOSE after the
+rename is refused. Both are sent again on their own there, a round trip each;
+the other servers get the three above.
+
 Each path has its own result, 0 or a -errno, and one that fails stops none
 of the others; only a connection that fails, a timeout or an interruption
 does, and what was not started then is -ECANCELED. The caller does the
@@ -187,6 +192,7 @@ struct batch {
 /* A copy, a step at a time. */
 enum batch_step {
         BATCH_OPEN,
+        BATCH_KEY,
         BATCH_COPY,
         BATCH_END,
         BATCH_REMOVE,
@@ -517,6 +523,23 @@ batch_copy_chunks(struct smb2_context *smb2, struct batch_item *it)
         batch_queue(smb2, it, pdu, NULL, 0);
 }
 
+/* The CLOSE after the rename or the removal. ksmbd takes the session of a
+ * related CLOSE from a CREATE only, and refuses this one: the file is closed
+ * on its own then. */
+static void
+batch_dst_closed_cb(struct smb2_context *smb2, int status,
+                    void *command_data, void *private_data)
+{
+        struct batch_item *it = private_data;
+
+        if ((uint32_t)status == SMB2_STATUS_INVALID_PARAMETER) {
+                batch_queue(smb2, it, batch_close_pdu(smb2, it->dst, it),
+                            NULL, 0);
+                status = SMB2_STATUS_SUCCESS;
+        }
+        batch_copy_cb(smb2, status, command_data, private_data);
+}
+
 /* The new file takes its place, or goes when the copy failed, through its
  * handle and with its CLOSE; and the CLOSE of the source. */
 static void
@@ -559,7 +582,12 @@ batch_copy_end(struct smb2_context *smb2, struct batch_item *it)
                 free(name);
                 it->renamed = !batch_copy_failed(it) && pdu != NULL;
                 if (pdu != NULL) {
-                        next = batch_close_pdu(smb2, compound_file_id, it);
+                        struct smb2_close_request creq;
+
+                        memset(&creq, 0, sizeof(creq));
+                        memcpy(creq.file_id, compound_file_id, SMB2_FD_SIZE);
+                        next = smb2_cmd_close_async(smb2, &creq,
+                                                    batch_dst_closed_cb, it);
                 }
                 batch_queue(smb2, it, pdu, next, 1);
         }
@@ -596,8 +624,22 @@ batch_copy_step(struct smb2_context *smb2, struct batch_item *it)
                 it->pending = 1;
                 switch (it->step) {
                 case BATCH_OPEN:
-                        it->step = BATCH_COPY;
+                        it->step = BATCH_KEY;
                         batch_copy_open(smb2, it);
+                        break;
+                case BATCH_KEY:
+                        it->step = BATCH_COPY;
+                        /* ksmbd makes the key from the file id of the
+                         * request, which in the compound is all ones: ask
+                         * again with the one the CREATE returned. */
+                        if (it->size > 0 && !batch_copy_failed(it) &&
+                            !memcmp(it->copy, compound_file_id,
+                                    SMB2_FD_SIZE)) {
+                                batch_queue(smb2, it, batch_ioctl_pdu(smb2,
+                                        SMB2_FSCTL_SRV_REQUEST_RESUME_KEY,
+                                        it->src, NULL, 0, batch_key_cb, it),
+                                            NULL, 0);
+                        }
                         break;
                 case BATCH_COPY:
                         it->step = BATCH_END;

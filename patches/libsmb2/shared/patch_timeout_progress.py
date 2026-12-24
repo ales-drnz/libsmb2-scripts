@@ -20,8 +20,9 @@ found as soon as before.
 
 The socket's buffer can hold a request for longer than the timeout too.
 Where the system tells how much of it the peer has (Linux and Android
-TIOCOUTQ, Apple SO_NWRITE) those bytes count as leaving; elsewhere only the
-writes to a full socket do.
+TIOCOUTQ, Apple SO_NWRITE, Windows 10 1703 and later SIO_TCP_INFO) those
+bytes count as leaving; elsewhere only the writes to a full socket do.
+Windows needs it most: it takes a write of any size at once.
 
 smb2_set_strict_timeout() keeps the plain deadline for the requests made
 while it is on: the close after a cancelled read, or the echo that checks a
@@ -388,6 +389,39 @@ p.replace(
     "        if (getsockopt(smb2->fd, SOL_SOCKET, SO_NWRITE, &n, &len) != 0) {\n"
     "                return -1;\n"
     "        }\n"
+    "#elif defined(_WIN32) && !defined(_XBOX)\n"
+    "        /* SIO_TCP_INFO and its TCP_INFO_v0, which not every SDK has */\n"
+    "        struct {\n"
+    "                int32_t state;\n"
+    "                uint32_t mss;\n"
+    "                uint64_t connection_time_ms;\n"
+    "                uint8_t timestamps_enabled;\n"
+    "                uint32_t rtt_us, min_rtt_us, bytes_in_flight, cwnd;\n"
+    "                uint32_t snd_wnd, rcv_wnd, rcv_buf;\n"
+    "                uint64_t bytes_out, bytes_in;\n"
+    "                uint32_t bytes_reordered, bytes_retrans, fast_retrans;\n"
+    "                uint32_t dup_acks_in, timeout_episodes;\n"
+    "                uint8_t syn_retrans;\n"
+    "        } info;\n"
+    "        DWORD version = 0, len = 0;\n"
+    "        uint64_t lost;\n"
+    "\n"
+    "        if (WSAIoctl(smb2->fd, 0xd8000027, &version, sizeof(version),\n"
+    "                     &info, sizeof(info), &len, NULL, NULL) != 0) {\n"
+    "                return -1;\n"
+    "        }\n"
+    "        /* what was sent again has not arrived twice */\n"
+    "        lost = (uint64_t)info.bytes_in_flight + info.bytes_retrans;\n"
+    "        if (info.bytes_out < lost) {\n"
+    "                return -1;\n"
+    "        }\n"
+    "        if (info.bytes_out - lost < smb2->written) {\n"
+    "                uint64_t left = smb2->written - (info.bytes_out - lost);\n"
+    "\n"
+    "                n = left > INT32_MAX ? INT32_MAX : (int)left;\n"
+    "        } else {\n"
+    "                n = 0;\n"
+    "        }\n"
     "#endif\n"
     "        return n;\n"
     "}\n"
@@ -427,6 +461,17 @@ p.replace(
     "\n"
     "                                if (!smb2_is_server(smb2)) {\n"
     "                                        smb2->credits -= smb2_get_real_credit_charge_for_one_pdu(smb2, &pdu->header);\n",
+)
+p.replace(
+    "lib/socket.c",
+    "                smb2->fd = fd;\n"
+    "\n"
+    "                smb2_close_connecting_fds(smb2);\n",
+    "                smb2->fd = fd;\n"
+    "                smb2->written = 0;\n"
+    "                smb2->delivered = 0;\n"
+    "\n"
+    "                smb2_close_connecting_fds(smb2);\n",
 )
 
 # ── what the API promises ────────────────────────────────────────────────────
