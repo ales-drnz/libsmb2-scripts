@@ -4,8 +4,9 @@
 
 """Free the output of a reply that is an error to the call.
 
-A QUERY_INFO or an IOCTL reply with a warning status, or one that follows
-a CREATE that failed in its compound, carries an output buffer, which
+A QUERY_INFO or an IOCTL reply with a warning status or with
+STATUS_MORE_PROCESSING_REQUIRED, or one that follows a CREATE that failed in
+its compound, carries an output buffer, which
 stat, fstat, statvfs and readlink did not free. The connection stays up,
 so a server can make every such call leak. The status the caller gets does
 not change.
@@ -27,15 +28,18 @@ p.replace(
     " * FILE_ALL_INFORMATION does not contain the reparse tag, so stat and\n",
     " * A reply with a warning status, or one that follows a failure in its\n"
     " * compound, is an error to us but still carries an output buffer to free. An\n"
-    " * error reply does not: command_data is a struct smb2_error_reply then.\n"
+    " * error reply does not: command_data is a struct smb2_error_reply then, see\n"
+    " * smb2_is_error_response().\n"
     " */\n"
     "static int\n"
-    "reply_has_output(int status, const void *command_data)\n"
+    "reply_has_output(uint32_t status, const void *command_data)\n"
     "{\n"
-    "        return command_data != NULL &&\n"
+    "        if (command_data == NULL || status == SMB2_STATUS_STOPPED_ON_SYMLINK) {\n"
+    "                return 0;\n"
+    "        }\n"
+    "        return status == SMB2_STATUS_MORE_PROCESSING_REQUIRED ||\n"
     "                (status & SMB2_STATUS_SEVERITY_MASK) !=\n"
-    "                SMB2_STATUS_SEVERITY_ERROR &&\n"
-    "                status != SMB2_STATUS_STOPPED_ON_SYMLINK;\n"
+    "                SMB2_STATUS_SEVERITY_ERROR;\n"
     "}\n"
     "\n"
     "/*\n"

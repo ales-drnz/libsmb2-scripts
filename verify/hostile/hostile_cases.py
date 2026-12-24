@@ -1633,6 +1633,18 @@ C('interrupt_ioctl_warning_late', 'K', IOCTL, warn_late, group=I,
   frame=lambda p, c, parts, i: ([1.0, nb(p)], None),
   desc='readlink interrupted; its IOCTL reply comes later with STATUS_BUFFER_OVERFLOW')
 
+
+# STATUS_MORE_PROCESSING_REQUIRED is an error that libsmb2 parses as a reply
+# all the same: what it allocated for it is to free
+def more_processing(r, q, c):
+    r.status = 0xC0000016
+
+
+for n, ops, cmd in (('stat', 's', QUERY_INFO), ('fstat', 'of', QUERY_INFO),
+                    ('statvfs', 'v', QUERY_INFO), ('readlink', 'k', IOCTL)):
+    C('%s_more_processing' % n, ops, cmd, more_processing, group='output',
+      desc='%s: a whole reply with STATUS_MORE_PROCESSING_REQUIRED' % n)
+
 # ── utimes: a reply that stops halfway ───────────────────────────────────────
 # The timeout then completes the CLOSE before the request being read.
 for n, cmd, cut in (('create', CREATE, 100), ('set_info', SET_INFO, 60)):

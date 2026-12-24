@@ -1008,5 +1008,9 @@ interrupt_oom_opendir	clean-error
 interrupt_oom_second_round	clean-error
 interrupt_qinfo_warning_late	clean-error
 interrupt_ioctl_warning_late	clean-error
+stat_more_processing	accepted
+fstat_more_processing	accepted
+statvfs_more_processing	clean-error
+readlink_more_processing	clean-error
 ut_create_reply_halfway	timeout
 ut_set_info_reply_halfway	timeout

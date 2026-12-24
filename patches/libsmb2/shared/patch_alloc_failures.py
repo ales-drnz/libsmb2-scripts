@@ -78,6 +78,56 @@ p.replace(
     "        }\n",
 )
 p.replace(
+    "lib/ntlmssp.c",
+    "                if (utf16_domain) {\n"
+    "                        encoder(utf16_domain->val, utf16_domain->len * 2,\n"
+    "                                auth_data);\n"
+    "                }\n",
+    "                if (utf16_domain &&\n"
+    "                    encoder(utf16_domain->val, utf16_domain->len * 2,\n"
+    "                            auth_data) < 0) {\n"
+    "                        goto finished;\n"
+    "                }\n",
+)
+p.replace(
+    "lib/ntlmssp.c",
+    "                encoder(utf16_user->val, utf16_user->len * 2, auth_data);\n",
+    "                if (encoder(utf16_user->val, utf16_user->len * 2,\n"
+    "                            auth_data) < 0) {\n"
+    "                        goto finished;\n"
+    "                }\n",
+)
+p.replace(
+    "lib/ntlmssp.c",
+    "                if (utf16_workstation) {\n"
+    "                        encoder(utf16_workstation->val,\n"
+    "                                utf16_workstation->len * 2, auth_data);\n"
+    "                }\n",
+    "                if (utf16_workstation &&\n"
+    "                    encoder(utf16_workstation->val,\n"
+    "                            utf16_workstation->len * 2, auth_data) < 0) {\n"
+    "                        goto finished;\n"
+    "                }\n",
+)
+p.replace(
+    "lib/ntlmssp.c",
+    "                encoder(NTChallengeResponse_buf, NTChallengeResponse_len,\n"
+    "                        auth_data);\n",
+    "                if (encoder(NTChallengeResponse_buf, NTChallengeResponse_len,\n"
+    "                            auth_data) < 0) {\n"
+    "                        goto finished;\n"
+    "                }\n",
+)
+p.replace(
+    "lib/ntlmssp.c",
+    "                encode_ntlm_negotiate_message(smb2, auth_data);\n",
+    "                if (encode_ntlm_negotiate_message(smb2, auth_data) < 0) {\n"
+    "                        smb2_set_error(smb2, \"Failed to encode the ntlmssp \"\n"
+    "                                       \"negotiate message\");\n"
+    "                        return -1;\n"
+    "                }\n",
+)
+p.replace(
     "lib/smb2-cmd-ioctl.c",
     "                                       smb2_get_error(smb2));\n",
     "                                       smb2_get_error(smb2));\n"

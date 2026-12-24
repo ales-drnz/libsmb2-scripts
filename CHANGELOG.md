@@ -26,6 +26,7 @@
 ### Checks
 **Added**
 - The hostile server answers more slowly than the timeout, and leaves a read unanswered while it answers the rest.
+- The hostile server sends whole replies with `STATUS_MORE_PROCESSING_REQUIRED`, an error status that libsmb2 parses all the same.
 
 ## [0.7.4] - 24-12-2026
 
