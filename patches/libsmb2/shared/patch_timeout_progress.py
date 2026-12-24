@@ -250,6 +250,7 @@ p.replace(
     "        /* Bytes given to the socket, and those of them the peer has */\n"
     "        uint64_t written;\n"
     "        uint64_t delivered;\n"
+    "        int leaving;  /* some was still unsent when we last looked */\n"
     "\n"
     "#ifdef HAVE_LIBQUIC\n"
     "        /* \"quic\" URL argument: SMB2 over QUIC (MS-SMB2 2.1) using the\n",
@@ -307,16 +308,19 @@ p.replace(
     "smb2_note_delivered(struct smb2_context *smb2, time_t t)\n"
     "{\n"
     "        struct smb2_pdu *pdu;\n"
-    "        int unsent;\n"
+    "        int unsent, leaving;\n"
     "\n"
     "        if (smb2_is_server(smb2) || smb2->delivered == smb2->written) {\n"
     "                return;\n"
     "        }\n"
     "        unsent = smb2_unsent_bytes(smb2);\n"
+    "        /* What went at once left when we wrote it, not now */\n"
+    "        leaving = smb2->leaving || unsent > 0;\n"
+    "        smb2->leaving = unsent > 0;\n"
     "        if (unsent < 0 || smb2->written - unsent <= smb2->delivered) {\n"
     "                return;\n"
     "        }\n"
-    "        for (pdu = smb2->waitqueue; pdu; pdu = pdu->next) {\n"
+    "        for (pdu = smb2->waitqueue; pdu && leaving; pdu = pdu->next) {\n"
     "                if (pdu->written_end > smb2->delivered) {\n"
     "                        pdu->last_delivered = t;\n"
     "                }\n"
@@ -469,7 +473,8 @@ p.replace(
     "                }\n"
     "                smb2->fd = fd;\n"
     "                smb2->written = 0;\n"
-    "                smb2->delivered = 0;\n",
+    "                smb2->delivered = 0;\n"
+    "                smb2->leaving = 0;\n",
 )
 
 # ── what the API promises ────────────────────────────────────────────────────

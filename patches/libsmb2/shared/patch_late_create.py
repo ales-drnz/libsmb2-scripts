@@ -17,7 +17,8 @@ patch_file_compound.py and patch_batch.py too. Nothing more is sent unless
 the late reply comes. Such a CREATE is an orphan as those of
 patch_wait_abort.py: a later call does not wait for it or cancel it, and
 it does not outlive its connection. A sync open that owns it hands it
-over when it frees it.
+over when it frees it, and so does whoever frees the pdu of an open that
+was sent and not answered.
 
 The script is BSD-3-Clause; the code it adds to libsmb2 is distributed
 under libsmb2's LGPL-2.1-or-later.
@@ -125,6 +126,15 @@ p.replace(
     "            smb2_find_pdu(smb2, pdu->header.message_id) == pdu) {\n"
     "                pdu->caller_frees_pdu = 0;\n"
     "                return;\n"
+    "        }\n"
+    "        /* The caller gives up on an open that was sent: as above */\n"
+    "        if (pdu->leaves_open && !pdu->late && pdu->caller_frees_pdu &&\n"
+    "            smb2_find_pdu(smb2, pdu->header.message_id) == pdu) {\n"
+    "                SMB2_LIST_REMOVE(&smb2->waitqueue, pdu);\n"
+    "                if (smb2_wait_late_create(smb2, pdu)) {\n"
+    "                        pdu->caller_frees_pdu = 0;\n"
+    "                        return;\n"
+    "                }\n"
     "        }\n"
     "        SMB2_LIST_REMOVE(&smb2->outqueue, pdu);\n",
 )

@@ -19,7 +19,7 @@ which events the second one waits for.
 
 Every connect now ends in smb2_connect_done(), which closes the sockets
 that are left before it calls the callback, and fails only once no address
-is left. The sync calls poll every address. A second connect while one is
+is left. The sync calls poll up to eight addresses at a time. A second connect while one is
 pending is refused.
 
 One address that answers connects as before. With no timeout, a host that

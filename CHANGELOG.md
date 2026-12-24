@@ -12,7 +12,7 @@
 - `patch_batch.py`: a batch cut short by the connection reports the status of that, not one of an earlier request, and copies work on ksmbd.
 - `patch_file_compound.py`: a write whose compound would be longer than MaxWriteSize is refused with `-E2BIG` before it is sent, as Windows drops the connection on it.
 - `patch_ksmbd_error_signature.py` accepts the signature ksmbd puts on a READ of 0 bytes.
-- `patch_connect_addresses.py`: a connect to a server with several addresses tries them all, and one made again on the same context after a failure no longer writes past the end of an array.
+- `patch_connect_addresses.py`: a connect to a server with several addresses tries them all (a sync call follows eight at a time), and one made again on the same context after a failure no longer writes past the end of an array.
 - `patch_late_create.py`: a file or directory that the server opens after the request has timed out is closed.
 - `patch_wait_abort.py`: a batch copy that is interrupted closes every file it had asked to open.
 - `patch_no_sigpipe.py`: a server that closes the connection while a request is sent no longer raises `SIGPIPE` on Linux, Android and Apple systems.

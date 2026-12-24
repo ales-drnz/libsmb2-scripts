@@ -21,8 +21,10 @@ CREATE goes alone.
 The listing is given to the caller as soon as it is complete, with the
 CLOSE on its way: until the server has run it, the directory is still open
 there, and a delete of it sent on another connection only marks it.
-smb2_dir_is_closing() tells whether that is still to come. The next request of the
-same connection goes after the CLOSE.
+smb2_dir_is_closing() tells whether that is still to come. The next request
+of the same connection goes after the CLOSE. The CLOSE is an orphan as those
+of patch_wait_abort.py: no call waits for it or cancels it, and it does not
+outlive its connection.
 
 Samba answers a query that would go asynchronous in a compound with
 STATUS_INTERNAL_ERROR or STATUS_CANCELLED: the scan then starts again once,
@@ -207,9 +209,9 @@ p.replace(
     "}\n"
     "\n"
     "int\n"
-    "smb2_dir_is_closing(struct smb2_context *smb2 _U_, struct smb2dir *dir)\n"
+    "smb2_dir_is_closing(struct smb2_context *smb2, struct smb2dir *dir)\n"
     "{\n"
-    "        return dir != NULL && dir->closing;\n"
+    "        return dir != NULL && dir->closing && SMB2_VALID_SOCKET(smb2->fd);\n"
     "}\n"
     "\n"
     "void\n"
@@ -219,7 +221,7 @@ p.replace(
     "                return;\n"
     "        }\n"
     "        if (dir->closing) {\n"
-    "                /* od_close_cb() frees it */\n"
+    "                /* od_closed() frees it */\n"
     "                free_dirents(dir);\n"
     "                dir->released = 1;\n"
     "                return;\n"
@@ -257,14 +259,13 @@ p.replace(
     "              smb2_command_cb cb);\n"
     "\n"
     "static void\n"
-    "od_close_cb(struct smb2_context *smb2, int status _U_,\n"
-    "            void *command_data _U_, void *private_data)\n"
+    "od_closed(void *private_data)\n"
     "{\n"
     "        struct smb2dir *dir = private_data;\n"
     "\n"
     "        dir->closing = 0;\n"
     "        if (dir->released) {\n"
-    "                free_smb2dir(smb2, dir);\n"
+    "                free_smb2dir(NULL, dir);\n"
     "        }\n"
     "}\n"
     "\n"
@@ -273,14 +274,15 @@ p.replace(
     "static void\n"
     "opendir_done(struct smb2_context *smb2, struct smb2dir *dir)\n"
     "{\n"
-    "        struct smb2_pdu *pdu = dir_close_pdu(smb2, dir, od_close_cb);\n"
+    "        struct smb2_pdu *pdu = dir_close_pdu(smb2, dir, NULL);\n"
     "\n"
     "        if (pdu) {\n"
+    "                /* No call waits for it, and it ends with its connection:\n"
+    "                 * od_closed() runs when the pdu goes, however it goes. */\n"
     "                dir->closing = 1;\n"
+    "                pdu->orphaned = 1;\n"
+    "                pdu->free_cb = od_closed;\n"
     "                smb2_queue_pdu(smb2, pdu);\n"
-    "                if (smb2->queue_rejected) {\n"
-    "                        dir->closing = 0;\n"
-    "                }\n"
     "        }\n"
     "\n"
     "        dir->current_entry = dir->entries;\n",
