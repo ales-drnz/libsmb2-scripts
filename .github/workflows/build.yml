@@ -35,6 +35,9 @@ concurrency:
 
 permissions:
   contents: read
+  # Who opened the issues this version closes (credit_check.sh).
+  issues: read
+  pull-requests: read
 
 jobs:
   lint:
@@ -69,7 +72,9 @@ jobs:
         if: github.repository == 'ales-drnz/libsmb2-scripts'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bash .github/scripts/credit_check.sh
+        run: |
+          bash .github/scripts/credit_check_test.sh
+          bash .github/scripts/credit_check.sh
 
   # What a hostile server once did to the client (a crash, a use after free,
   # a call that never returns) stays fixed: every case of
