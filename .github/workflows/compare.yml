@@ -1,0 +1,220 @@
+name: Compare
+
+# What each library of a Build does beside what the one of the last published
+# release does, on machines that load it: the functions it exports, 60 calls
+# on a real SMB server for each dialect and protection, and the cases of the
+# hostile server (verify/compare/compare_release.py). Something gone or
+# different fails, unless verify/compare/expected_changes.txt says it is meant
+# to be. The OHOS and Tizen libraries do the same in the jobs of build.yml
+# that start those systems.
+#
+# Called by build.yml, whose libsmb2-release artifact it takes. The jobs
+# release_gate.sh asks for are named here: rename one in both.
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+# Named, bash runs with pipefail: a failure is not lost in a pipe.
+defaults:
+  run:
+    shell: bash
+
+env:
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  # The programs of the machines without a compiler, and the patched headers.
+  clients:
+    name: Clients
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: bash scripts/export_sources.sh
+      - name: Windows
+        run: |
+          docker build --target windows -t libsmb2-build-windows docker/
+          mkdir -p client
+          docker run --rm -u "$(id -u):$(id -g)" -v "$PWD:/scripts" -w /scripts \
+            libsmb2-build-windows bash verify/compare/clients.sh windows client
+      - name: Android
+        run: |
+          source scripts/shared/_versions.sh
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK_VERSION" >/dev/null || true
+          NDK_HOME="$ANDROID_HOME/ndk/$NDK_VERSION" bash verify/compare/clients.sh android client
+      - run: cp -R sources/libsmb2-src/include client/include
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: compare-client
+          path: client/
+          if-no-files-found: error
+
+  desktop:
+    name: ${{ matrix.name }}
+    needs: clients
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: Linux x86_64, os: ubuntu-24.04, asset: libsmb2_linux-x86_64.so}
+          - {name: Linux aarch64, os: ubuntu-24.04-arm, asset: libsmb2_linux-aarch64.so}
+          - {name: Windows x86_64, os: windows-2025, asset: libsmb2_windows-x86_64.dll, client: smb_compare-windows-x86_64.exe}
+          - {name: Windows arm64, os: windows-11-arm, asset: libsmb2_windows-arm64.dll, client: smb_compare-windows-arm64.exe}
+          - {name: macOS arm64, os: macos-26, asset: libsmb2_macos.xcframework.zip, slice: macos-arm64_x86_64}
+          - {name: macOS x86_64, os: macos-15-intel, asset: libsmb2_macos.xcframework.zip, slice: macos-arm64_x86_64}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: libsmb2-release
+          path: release_builds
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: compare-client
+          path: client
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: '3.14'
+      - name: Fetch the release before
+        run: bash verify/compare/fetch.sh "${{ matrix.asset }}" cmp "${{ matrix.slice }}"
+      - name: Samba
+        if: runner.os == 'Linux'
+        run: |
+          bash verify/device/start_samba.sh "$RUNNER_TEMP/share"
+          echo "SMB_SERVER=127.0.0.1 public testuser testpass" >> "$GITHUB_ENV"
+      - name: Samba
+        if: runner.os == 'macOS'
+        run: bash verify/compare/samba_macos.sh
+      - name: The server of Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: verify/compare/windows_server.ps1
+      - name: Run both
+        run: |
+          client="client/${{ matrix.client }}"
+          if [ -z "${{ matrix.client }}" ]; then
+            client=cmp/smb_compare
+            cc -O1 -Wall -Wextra -Iclient/include verify/compare/smb_compare.c -o "$client" -ldl
+          fi
+          read -ra server <<< "$SMB_SERVER"
+          python verify/compare/compare_release.py run --client "$client" \
+            --old "$(cat cmp/old/library)" --new "$(cat cmp/new/library)" --names cmp/names \
+            --samba "${server[@]}" --out cmp
+      - name: Compare
+        run: bash verify/compare/report.sh "${{ matrix.asset }}" cmp
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: compare-${{ matrix.name }}
+          path: |
+            cmp/*.tsv
+            cmp/report.txt
+          if-no-files-found: ignore
+
+  # The simulator slices: a device needs a signed app.
+  simulator:
+    name: ${{ matrix.name }}
+    needs: clients
+    runs-on: macos-26
+    timeout-minutes: 40
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: iOS simulator, os: ios}
+          - {name: tvOS simulator, os: tvos}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: libsmb2-release
+          path: release_builds
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: compare-client
+          path: sources/libsmb2-src
+      - name: Fetch the release before
+        run: bash verify/compare/fetch.sh libsmb2_${{ matrix.os }}.xcframework.zip cmp ${{ matrix.os }}-arm64_x86_64-simulator
+      - run: bash verify/compare/samba_macos.sh
+      - name: Run both
+        run: bash verify/compare/simulator.sh ${{ matrix.os }} cmp
+      - name: Compare
+        run: bash verify/compare/report.sh libsmb2_${{ matrix.os }}.xcframework.zip cmp
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: compare-${{ matrix.name }}
+          path: |
+            cmp/*.tsv
+            cmp/report.txt
+          if-no-files-found: ignore
+
+  # arm64 on an arm64 CPU, with Android 10, 13 and 16 in a container
+  # (redroid); x86_64 and armv7 in the API 30 emulator, armv7 through its
+  # translation, since no hosted runner has a CPU with 32-bit ARM.
+  android:
+    name: Android ${{ matrix.name }}
+    needs: clients
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: 10 arm64-v8a, os: ubuntu-24.04-arm, abi: arm64-v8a, image: 'redroid/redroid@sha256:e8961d954d38eb05485077f91118f893b6ca6800b48a1005c4763d06e3b14fc9'}
+          - {name: 13 arm64-v8a, os: ubuntu-24.04-arm, abi: arm64-v8a, image: 'redroid/redroid@sha256:41e5f0c1ff27a4a474c474e5595168cedf6c40fc5dd102c5617f48c80f511e9e'}
+          - {name: 16 arm64-v8a, os: ubuntu-24.04-arm, abi: arm64-v8a, image: 'redroid/redroid@sha256:d89f520484bd16aac244e9832a150f72a8b9296f0b4439f3667c8181d1f3b77f'}
+          - {name: 11 armeabi-v7a, os: ubuntu-24.04, abi: armeabi-v7a}
+          - {name: 11 x86_64, os: ubuntu-24.04, abi: x86_64}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: libsmb2-release
+          path: release_builds
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: compare-client
+          path: client
+      - name: Fetch the release before
+        run: |
+          bash verify/compare/fetch.sh "libsmb2_android-${{ matrix.abi }}.so" cmp
+          cp "client/smb_compare-android-${{ matrix.abi }}" cmp/smb_compare
+          for side in old new; do cp "$(cat "cmp/$side/library")" "cmp/$side.so"; done
+      - name: Run both, in a container
+        if: matrix.image != ''
+        run: bash verify/compare/android_container.sh "${{ matrix.image }}" cmp
+      - name: KVM and Samba for the emulator
+        if: matrix.image == ''
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          bash verify/device/start_samba.sh "$RUNNER_TEMP/share"
+      - name: Run both, in the emulator
+        if: matrix.image == ''
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 30
+          target: google_apis
+          arch: x86_64
+          force-avd-creation: false
+          emulator-options: -no-window -gpu swiftshader_indirect -no-boot-anim -camera-back none -noaudio
+          disable-animations: true
+          script: bash verify/compare/android_emulator.sh cmp
+      - name: Compare
+        run: bash verify/compare/report.sh "libsmb2_android-${{ matrix.abi }}.so" cmp
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: compare-Android ${{ matrix.name }}
+          path: |
+            cmp/*.tsv
+            cmp/report.txt
+          if-no-files-found: ignore

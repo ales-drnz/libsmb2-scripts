@@ -11,7 +11,8 @@
 # testpass, port 445 of 127.0.0.1 (an emulator's user-mode network reaches
 # it as 10.0.2.2). The image is the one dart_smb2's integration tests pin by
 # digest. Waits until the share answers; the container is named
-# libsmb2-device-samba and stays up (docker rm -f it after).
+# libsmb2-device-samba and stays up (docker rm -f it after). With NETWORK,
+# such as container:droid, it is on port 445 of that network instead.
 # =============================================================================
 
 set -euo pipefail
@@ -24,7 +25,9 @@ IMAGE="${IMAGE:-ghcr.io/servercontainers/samba@sha256:f4b569b4557c46b06bc05a0602
 mkdir -p "$SHARE"
 SHARE="$(cd "$SHARE" && pwd)"
 docker rm -f "$NAME" >/dev/null 2>&1 || true
-docker run -d --name "$NAME" -p "127.0.0.1:$PORT:445" \
+network=(-p "127.0.0.1:$PORT:445")
+[ -z "${NETWORK:-}" ] || network=(--network "$NETWORK")
+docker run -d --name "$NAME" "${network[@]}" \
   -v "$SHARE:/shares/public" \
   -e ACCOUNT_testuser=testpass -e "UID_testuser=$(id -u)" -e GROUPS_testuser=users \
   -e SAMBA_VOLUME_CONFIG_public="[public]

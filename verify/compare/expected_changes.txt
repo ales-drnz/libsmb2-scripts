@@ -1,0 +1,7 @@
+# The changes of a libsmb2 release that compare_release.py must not take for a
+# loss: <release> <group>/<name, * allowed>  # why. A line covers that release
+# alone. The group and the name are the first two columns of old.tsv:
+#   r25 SMB 3.1.1, signed/stat missing  # the server's status is kept
+r25 hostile/slow_opendir  # a call does not time out while its answer comes in
+r25 hostile/slow_read_file  # the same
+r25 hostile/slow_batch  # the same

@@ -3,9 +3,10 @@ name: Build
 # Builds every libsmb2 binary dart_smb2 ships, on GitHub's runners (macOS
 # ones included, so no Mac is needed), collects them with manifest.json and
 # SHA256SUMS and the licence texts of libsmb2 and OpenSSL into one artifact,
-# and checks them with verify_binaries.sh on both runner architectures.
+# checks them with verify_binaries.sh on both runner architectures, and runs
+# each one beside that of the last published release (compare.yml).
 # Publishing the libsmb2-<release> GitHub release on dart_smb2 stays a manual
-# step.
+# step, for a Build that .github/ci/release_gate.sh lets through.
 #
 # The lint job builds no library: it checks the orchestrator (gofmt, go vet,
 # go test), the shell scripts (ShellCheck), the patch set
@@ -62,7 +63,12 @@ jobs:
         run: |
           shellcheck --version
           shellcheck --shell=bash --severity=warning -x -P scripts \
-            build scripts/*.sh scripts/*/*.sh .github/scripts/*.sh
+            build scripts/*.sh scripts/*/*.sh .github/scripts/*.sh .github/ci/*.sh \
+            verify/compare/*.sh verify/tests/*.sh verify/hostile/run_sweep.sh
+      - name: The comparison and the release gate
+        run: |
+          python3 verify/tests/compare_test.py
+          bash verify/tests/release_gate_test.sh
       # Every patch applies to the pinned tree in either order, a second run
       # changes nothing, and the files they touch compile with warnings on.
       - name: Patch set
@@ -410,6 +416,26 @@ jobs:
           hdc -t "$HDC_TARGET" shell "uname -a; param get const.ohos.apiversion"
       - name: device_smoke
         run: bash verify/device/run_ohos.sh ${{ matrix.abi }} release_builds
+      # Beside the last release, as compare.yml does. Emulated, the arm64 CPU
+      # gets one case of the hostile server in twenty.
+      - name: Fetch the release before
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          bash scripts/export_sources.sh
+          bash verify/compare/fetch.sh "libsmb2_ohos-${{ matrix.abi }}.so" cmp
+      - name: Run both
+        run: bash verify/compare/ohos.sh ${{ matrix.abi }} cmp ${{ matrix.accel == 'tcg' && 20 || 1 }}
+      - name: Compare
+        run: bash verify/compare/report.sh "libsmb2_ohos-${{ matrix.abi }}.so" cmp
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: compare-OHOS ${{ matrix.abi }}
+          path: |
+            cmp/*.tsv
+            cmp/report.txt
+          if-no-files-found: ignore
       - if: failure()
         run: |
           tail -50 qemu.log || true
@@ -449,3 +475,50 @@ jobs:
           docker run --rm --network host -u "$(id -u):$(id -g)" "${qemu[@]}" \
             -v "$PWD:/scripts" -w /scripts \
             libsmb2-build-tizen bash verify/device/run_tizen.sh ${{ matrix.arch }} release_builds
+      # Beside the last release, as compare.yml does.
+      - name: Fetch the release before
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          bash scripts/export_sources.sh
+          bash verify/compare/fetch.sh "libsmb2_tizen-${{ matrix.arch }}.so" cmp
+      - name: Run both
+        run: |
+          qemu=()
+          [ "${{ matrix.arch }}" = armv7l ] && qemu=(-v /usr/bin/qemu-arm-static:/usr/local/bin/qemu-arm:ro)
+          docker run --rm --network host -u "$(id -u):$(id -g)" "${qemu[@]}" \
+            -v "$PWD:/scripts" -w /scripts \
+            libsmb2-build-tizen bash verify/compare/tizen.sh ${{ matrix.arch }} cmp
+      - name: Compare
+        run: bash verify/compare/report.sh "libsmb2_tizen-${{ matrix.arch }}.so" cmp
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: compare-Tizen ${{ matrix.arch }}
+          path: |
+            cmp/*.tsv
+            cmp/report.txt
+          if-no-files-found: ignore
+
+  compare:
+    name: Compare
+    needs: release
+    uses: ./.github/workflows/compare.yml
+
+  # Whether every library was built, checked and compared: red when a job is
+  # red, was skipped or is no longer there. .github/ci/release_gate.sh says it
+  # again for the run as a whole before a release.
+  gate:
+    name: Release gate
+    needs: [lint, sweep, release, verify, ohos-emulator, tizen-device, compare]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/ci/release_gate.sh "$GITHUB_RUN_ID" --this-run
