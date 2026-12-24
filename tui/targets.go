@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 )
 
@@ -18,6 +19,7 @@ const (
 	kDocker                 // bash script inside a docker/Dockerfile stage image
 	kImage                  // docker build of one stage image
 	kAggregate              // expands to other targets
+	kSelf                   // a step of the orchestrator itself
 )
 
 // Target is one buildable / publishable step. It carries everything needed to
@@ -27,8 +29,11 @@ type Target struct {
 	Label     string
 	Group     string
 	Desc      string // one-line "what it does"
+	Needs     string // what a tool runs with, for the Tools tab
+	Note      string // more about a tool, when it is under the cursor
 	AppleOnly bool   // needs macOS + Xcode
 	NeedsNDK  bool   // needs the pinned Android NDK on the host
+	LinuxOnly bool   // the sanitizer builds link as Linux does
 	InMenu    bool   // shown in the interactive selector
 
 	kind    tkind
@@ -36,6 +41,8 @@ type Target struct {
 	env     []string // extra "K=V" pairs (ARCHS / ABIS selectors)
 	members []string // for kAggregate
 	image   string   // for kDocker / kImage: the docker/Dockerfile stage
+	work    string   // the folder of the user's cache it works in, its last argument
+	report  bool     // prints a line for each check of each library (report.go)
 }
 
 // hostOS is the OS the orchestrator runs on. A package var so tests can
@@ -116,6 +123,8 @@ func (t Target) Available() bool {
 	switch {
 	case t.AppleOnly:
 		return hostOS == "darwin"
+	case t.LinuxOnly:
+		return hostOS == "linux"
 	case t.kind == kNative:
 		return hostOS != "windows" && (!t.NeedsNDK || ndkFound())
 	default:
@@ -132,8 +141,11 @@ func (t Target) unavailReason() string {
 	if t.AppleOnly {
 		return "needs macOS + Xcode"
 	}
+	if t.LinuxOnly {
+		return "needs Linux"
+	}
 	if t.kind == kNative && hostOS == "windows" {
-		return "needs a macOS/Linux host (Unix build script)"
+		return "needs macOS or Linux"
 	}
 	if t.NeedsNDK {
 		version := os.Getenv("NDK_VERSION")
@@ -145,7 +157,34 @@ func (t Target) unavailReason() string {
 	return "unavailable on this host"
 }
 
+// ndkRelease is the name of the pinned NDK as its download page has it:
+// 28.2.13676358 is r28c.
+func ndkRelease() string {
+	major, rest, ok := strings.Cut(ndkVersion, ".")
+	minor, _, _ := strings.Cut(rest, ".")
+	n, err := strconv.Atoi(minor)
+	switch {
+	case !ok || err != nil || n < 0 || n > 25:
+		return ndkVersion
+	case n == 0:
+		return "r" + major
+	}
+	return "r" + major + string(rune('a'+n))
+}
+
 func (t Target) needsDocker() bool { return t.kind == kDocker }
+
+// needs reports whether t cannot run after prep, a step of the Docker group,
+// has failed.
+func (t Target) needs(prep Target) bool {
+	switch {
+	case prep.kind == kImage:
+		return t.kind == kDocker && t.image == prep.image
+	case prep.kind == kSelf:
+		return t.kind == kDocker || t.kind == kImage
+	}
+	return false
+}
 
 // fullLabel is the unambiguous name for flat views (logs / CLI), where there
 // is no section header to provide the OS context.
@@ -169,11 +208,11 @@ func allTargets() []Target {
 	)
 	return []Target{
 		// ── macOS / iOS / tvOS (xcframeworks lipo into one artifact → single target) ──
-		{Key: "macos", Label: "all (universal)", Group: "macOS", AppleOnly: true, InMenu: true, kind: kNative, script: sMac,
+		{Key: "macos", Label: "universal", Group: "macOS", AppleOnly: true, InMenu: true, kind: kNative, script: sMac,
 			Desc: "arm64 + x86_64 universal xcframework"},
-		{Key: "ios", Label: "all (device+sim)", Group: "iOS", AppleOnly: true, InMenu: true, kind: kNative, script: sIOS,
+		{Key: "ios", Label: "device and simulator", Group: "iOS", AppleOnly: true, InMenu: true, kind: kNative, script: sIOS,
 			Desc: "device arm64 + simulator arm64/x86_64 xcframework"},
-		{Key: "tvos", Label: "all (device+sim)", Group: "tvOS", AppleOnly: true, InMenu: true, kind: kNative, script: sTVOS,
+		{Key: "tvos", Label: "device and simulator", Group: "tvOS", AppleOnly: true, InMenu: true, kind: kNative, script: sTVOS,
 			Desc: "Apple TV arm64 + simulator arm64/x86_64 xcframework"},
 
 		// ── Android (native — NDK on the host) ──
@@ -209,23 +248,39 @@ func allTargets() []Target {
 		{Key: "windows", Label: "all", Group: "Windows", InMenu: true, kind: kAggregate,
 			members: []string{"windows-x86_64", "windows-arm64"}},
 
-		// ── Publish / validate ──
-		{Key: "manifest", Label: "Manifest", Group: "Tools", InMenu: true, kind: kNative, script: "scripts/write_manifest.sh",
-			Desc: "write manifest.json + SHA256SUMS for the built libraries"},
-		{Key: "verify", Label: "Verify", Group: "Tools", InMenu: true, kind: kDocker, image: "verify", script: "scripts/verify_binaries.sh",
-			Desc: "exports, glibc floor, alignment, imports, minimum OS; dlopen"},
-		{Key: "sources", Label: "Sources", Group: "Tools", InMenu: true, kind: kNative, script: "scripts/export_sources.sh",
-			Desc: "export the patched libsmb2 tree for dart_smb2's ffigen"},
+		// ── Tools: a release, the servers and the sources (tools.go) ──
+		{Key: "manifest", Label: "Manifest", Group: "Tools", kind: kNative, script: "scripts/write_manifest.sh",
+			Desc: "write manifest.json and the checksums",
+			Note: "Needs the fourteen libraries in release_builds"},
+		{Key: "verify", Label: "Verify", Group: "Tools", kind: kDocker, image: "verify", script: "scripts/verify_binaries.sh", report: true,
+			Desc: "the format, exports and imports of each", Needs: "Docker",
+			Note: "Loads the libraries of this computer too"},
+		{Key: "compare", Label: "Compare", Group: "Tools", kind: kNative, script: "verify/compare/run_local.sh", work: "compare", report: true,
+			Desc: "what a library does beside the last release", Needs: "Docker",
+			Note: "The library of this computer; the Build compares them all"},
+		{Key: "samba", Label: "Samba", Group: "Tools", LinuxOnly: true, kind: kNative, script: "verify/samba/run_samba.sh", work: "samba",
+			Desc: "listings, batches and interrupted calls", Needs: "Docker and clang",
+			Note: "The patched sources with sanitizers, on SMB 2.1, 3.0.2 and 3.1.1"},
+		{Key: "hostile", Label: "Hostile server", Group: "Tools", LinuxOnly: true, kind: kNative, script: "verify/hostile/run_sweep.sh", work: "hostile",
+			Desc: "broken replies a client has to survive", Needs: "clang",
+			Note: "The patched sources with sanitizers, one server for each case"},
+		{Key: "check-patches", Label: "Check patches", Group: "Tools", kind: kNative, script: "scripts/check_patches.sh",
+			Desc: "each patch applies, in any order", Needs: "a C compiler",
+			Note: "On the pinned libsmb2, and what they touch compiles without warnings"},
+		{Key: "sources", Label: "Export sources", Group: "Tools", kind: kNative, script: "scripts/export_sources.sh",
+			Desc: "the patched tree dart_smb2 is bound to",
+			Note: "Goes to sources/libsmb2-src"},
 
 		// ── Non-menu (CLI / internal) ──
-		{Key: "docker-image-linux", Label: "Build the Linux build image", Group: "Docker", InMenu: false, kind: kImage, image: "linux"},
-		{Key: "docker-image-windows", Label: "Build the Windows build image", Group: "Docker", InMenu: false, kind: kImage, image: "windows"},
-		{Key: "docker-image-tizen", Label: "Build the Tizen build image", Group: "Docker", InMenu: false, kind: kImage, image: "tizen"},
-		{Key: "docker-image-verify", Label: "Build the Verify image", Group: "Docker", InMenu: false, kind: kImage, image: "verify"},
+		{Key: "docker-image-linux", Label: "Build the Linux build image", Group: "Docker", kind: kImage, image: "linux"},
+		{Key: "docker-image-windows", Label: "Build the Windows build image", Group: "Docker", kind: kImage, image: "windows"},
+		{Key: "docker-image-tizen", Label: "Build the Tizen build image", Group: "Docker", kind: kImage, image: "tizen"},
+		{Key: "docker-image-verify", Label: "Build the Verify image", Group: "Docker", kind: kImage, image: "verify"},
+		{Key: "docker-start", Label: "Start Docker", Group: "Docker", kind: kSelf},
 
 		// ── Aggregates (CLI convenience) ──
-		{Key: "desktop-all", Label: "All desktop targets", Group: "Aggregate", InMenu: false, kind: kAggregate, members: []string{"linux", "windows"}},
-		{Key: "all", Label: "Everything + manifest", Group: "Aggregate", InMenu: false, kind: kAggregate,
+		{Key: "desktop-all", Label: "All desktop targets", Group: "Aggregate", kind: kAggregate, members: []string{"linux", "windows"}},
+		{Key: "all", Label: "Everything + manifest", Group: "Aggregate", kind: kAggregate,
 			members: []string{"macos", "ios", "tvos", "android", "ohos", "tizen", "desktop-all", "manifest"}},
 	}
 }
@@ -239,7 +294,7 @@ func targetByKey(key string) (Target, bool) {
 	return Target{}, false
 }
 
-// menuTargets returns the targets shown in the interactive selector.
+// menuTargets returns the targets of the Build tab.
 func menuTargets() []Target {
 	var out []Target
 	for _, t := range allTargets() {

@@ -4,47 +4,63 @@
 
 package main
 
-import "strings"
+import (
+	"strings"
 
-// viewDeps renders the Dependencies screen: the pinned upstream inputs, read
-// live from scripts/shared/_versions.sh.
-func (m *model) viewDeps() string {
-	var b strings.Builder
-	focus := -1
-	if m.onTabs {
-		focus = m.tabCur
-	}
-	writeLine(&b, renderHeader(3, focus, m.width, false))
+	tea "github.com/charmbracelet/bubbletea"
+)
 
-	writeLine(&b, hdrStyle.Render("Pinned upstream"))
-	writeLine(&b)
-	if len(m.deps) == 0 {
-		writeLine(&b, failStyle.Render("  could not parse scripts/shared/_versions.sh"))
+func (m model) keyDeps(k string) (tea.Model, tea.Cmd) {
+	page := m.room(m.depsHead(), m.foot("", ""))
+	last := maxInt(0, len(m.depLines(m.w()))-page)
+	switch k {
+	case "esc":
+		return m.leaveTo(scSelect)
+	case "up", "k":
+		m.depScroll--
+	case "down", "j":
+		m.depScroll++
+	case "pgup":
+		m.depScroll -= page
+	case "pgdown", " ":
+		m.depScroll += page
+	case "home", "g":
+		m.depScroll = 0
+	case "end", "G":
+		m.depScroll = last
 	}
-	for _, d := range m.deps {
-		writeLine(&b, titleStyle.Render("  "+d.Name), dimStyle.Render("  "+d.Version))
-		if d.Commit != "" {
-			writeLine(&b, dimStyle.Render("    commit  "), textStyle.Render(d.Commit))
-		} else {
-			writeLine(&b, dimStyle.Render("    tag     "), textStyle.Render(d.Tag))
+	m.depScroll = clampInt(m.depScroll, 0, last)
+	return m, nil
+}
+
+// depLines is the whole list, for w columns.
+func (m model) depLines(w int) []string {
+	var lines []string
+	category := ""
+	for _, d := range dependencies() {
+		if d.Category != category {
+			if category != "" {
+				lines = append(lines, "")
+			}
+			lines = append(lines, hdrStyle.Render(d.Category))
+			category = d.Category
 		}
-		writeLine(&b, dimStyle.Render("    sha256  "), textStyle.Render(d.SHA256))
+		version := m.depVers[d.Pin]
+		if version == "" {
+			version = "not found"
+		}
+		lines = append(lines, truncate("  "+textStyle.Render(padTrunc(d.Name, 17))+accentStyle.Render(padTrunc(version, 16))+
+			faintStyle.Render(padTrunc(d.License, 12))+dimStyle.Render(d.Purpose), w))
 	}
-	writeLine(&b)
-	writeLine(&b, dimStyle.Render("Bump: edit scripts/shared/_versions.sh — every patch re-applies"))
-	writeLine(&b, dimStyle.Render("against the new tree and fails loudly if an anchor drifted."))
+	return lines
+}
 
-	help := helpBar(
-		[2]string{"↑", "sections"},
-		[2]string{"b/p/s", "build/patches/settings"},
-		[2]string{"q", "quit"},
-	)
-	if m.onTabs {
-		help = helpBar(
-			[2]string{"←→", "switch section"},
-			[2]string{"↓", "down"},
-			[2]string{"esc", "back"},
-		)
-	}
-	return m.anchorBottom(b.String(), hrule(m.width)+"\n"+help)
+func (m model) depsHead() string {
+	return m.head(heading("DEPENDENCIES", "each one pinned"))
+}
+
+func (m model) viewDeps() string {
+	return m.layout(m.depsHead(), func(w int) string {
+		return strings.Join(m.depLines(w), "\n")
+	}, m.foot(dimStyle.Render("Most of the versions are in scripts/shared/_versions.sh"), ""), m.depScroll)
 }

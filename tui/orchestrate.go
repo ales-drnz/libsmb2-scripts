@@ -180,12 +180,35 @@ func (c *buildCtx) command(t Target) (*exec.Cmd, string) {
 		cmd.Dir = c.scriptsRoot
 		return cmd, name
 
+	case kSelf:
+		exe, err := os.Executable()
+		if err != nil {
+			exe = os.Args[0]
+		}
+		cmd := exec.Command(exe, "_"+t.Key)
+		cmd.Dir = c.scriptsRoot
+		return cmd, ""
+
 	default: // kNative
-		cmd := exec.Command("bash", "./"+t.script)
+		args := []string{"./" + t.script}
+		if t.work != "" {
+			args = append(args, workDir(t.work))
+		}
+		cmd := exec.Command("bash", args...)
 		cmd.Dir = c.scriptsRoot
 		cmd.Env = append(os.Environ(), append(c.knobEnv(), t.env...)...)
 		return cmd, ""
 	}
+}
+
+// workDir is where a tool that needs a folder outside the checkout works. The
+// script creates it.
+func workDir(name string) string {
+	base, err := os.UserCacheDir()
+	if err != nil {
+		base = os.TempDir()
+	}
+	return filepath.Join(base, "libsmb2-build", name)
 }
 
 // imageMissing reports whether a stage image needs building.
@@ -279,6 +302,12 @@ func (c *buildCtx) expand(keys []string) (out []Target, skipped []string, err er
 		seen[key] = true
 		img, _ := targetByKey(key)
 		images = append(images, img)
+	}
+	// Without the daemon every image looks missing: it starts first, and an
+	// image that is there builds again from its cache.
+	if len(images) > 0 && !dockerRunning() {
+		start, _ := targetByKey("docker-start")
+		images = append([]Target{start}, images...)
 	}
 	out = append(images, out...)
 	return out, skipped, nil

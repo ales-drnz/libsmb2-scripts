@@ -10,22 +10,35 @@ import (
 	"path/filepath"
 )
 
-// userSettings is the persisted, user-customizable build configuration. It is
-// stored as JSON in the user's config dir and is the single source of truth
-// for the Settings screen. Environment variables (JOBS=…, KEEP_BUILD=1, …)
-// still override per invocation — see buildCtx.knobEnv.
+// userSettings is the persisted build configuration, a JSON file in the
+// user's config dir. Environment variables (JOBS=…, KEEP_BUILD=1, …) still
+// override it per invocation: see buildCtx.knobEnv.
 type userSettings struct {
 	// Keep intermediate build directories after a build (KEEP_BUILD=1).
 	KeepBuild bool `json:"keepBuild"`
-	// Redownload the pinned libsmb2 tarball even when cached (FORCE_DOWNLOAD=1).
+	// Redownload the pinned tarballs even when cached (FORCE_DOWNLOAD=1).
 	ForceDownload bool `json:"forceDownload"`
 	// On a build failure, mark every still-queued build as skipped instead of
-	// attempting it. Opt-in.
+	// attempting it.
 	SkipOnFailure bool `json:"skipOnFailure"`
 }
 
-func defaultSettings() userSettings {
-	return userSettings{}
+// option is a switch of the Settings tab.
+type option struct {
+	title, desc string
+	value       func(*userSettings) *bool
+}
+
+// options are the switches, all off by default.
+func options() []option {
+	return []option{
+		{"Keep build trees", "leave the objects of a build in scripts/build-<platform>",
+			func(s *userSettings) *bool { return &s.KeepBuild }},
+		{"Force re-download", "download the libsmb2 and OpenSSL sources again",
+			func(s *userSettings) *bool { return &s.ForceDownload }},
+		{"Stop at a failure", "skip the builds left when one fails",
+			func(s *userSettings) *bool { return &s.SkipOnFailure }},
+	}
 }
 
 // settingsPath returns <user-config>/libsmb2-build/settings.json.
@@ -42,15 +55,15 @@ func settingsPath() (string, error) {
 func loadSettings() userSettings {
 	p, err := settingsPath()
 	if err != nil {
-		return defaultSettings()
+		return userSettings{}
 	}
 	data, err := os.ReadFile(p)
 	if err != nil {
-		return defaultSettings()
+		return userSettings{}
 	}
-	us := defaultSettings()
+	var us userSettings
 	if json.Unmarshal(data, &us) != nil {
-		return defaultSettings()
+		return userSettings{}
 	}
 	return us
 }

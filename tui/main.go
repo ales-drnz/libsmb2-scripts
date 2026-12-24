@@ -2,13 +2,10 @@
 // All rights reserved.
 // Use of this source code is governed by BSD 3-Clause license that can be found in the LICENSE file.
 
-// libsmb2 build orchestrator — interactive dashboard + headless CLI.
-//
-// The interactive mode is a Bubble Tea app with the same screens as the
-// sibling orchestrators: a Build selector (target grid + sub-tabs), a live
-// build dashboard, a full-screen log viewer, and Patches / Settings /
-// Dependencies sections. The headless mode (./build <target...>) streams
-// straight to the terminal.
+// Command libsmb2-tui builds and checks the libsmb2 libraries of dart_smb2:
+// an interactive dashboard (Bubble Tea) without arguments, or the targets it
+// is given, straight to the terminal. Every action runs one of the scripts;
+// the build logic stays there.
 package main
 
 import (
@@ -37,14 +34,24 @@ func main() {
 		case "patches":
 			printPatches(ctx)
 			return
+		case "_preview": // hidden: a screen on stdout, without a terminal
+			if err := preview(ctx, args[1:]); err != nil {
+				fmt.Fprintln(os.Stderr, "error:", err)
+				os.Exit(1)
+			}
+			return
+		case "_docker-start": // hidden: the docker-start target
+			if err := ensureDockerRunning(func(l string) { fmt.Println(l) }); err != nil {
+				fmt.Fprintln(os.Stderr, "error:", err)
+				os.Exit(1)
+			}
+			return
 		default:
 			os.Exit(runCLI(args, ctx))
 		}
 	}
 
-	m := newModel(ctx)
-	p := tea.NewProgram(m, tea.WithAltScreen())
-	m.program = p
+	p := tea.NewProgram(initialModel(ctx), tea.WithAltScreen())
 	if _, err := p.Run(); err != nil {
 		fmt.Fprintln(os.Stderr, "error:", err)
 		os.Exit(1)

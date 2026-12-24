@@ -8,20 +8,38 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 )
 
-// depInfo describes the pinned upstream inputs of a build, read live from
-// scripts/shared/_versions.sh so the Dependencies view can never drift from
-// what the build actually fetches.
-type depInfo struct {
-	Name    string
-	Version string // human-readable marker (LIBSMB2_VERSION, OPENSSL_VERSION)
-	Commit  string // pinned commit hash; empty for a release tarball
-	Tag     string // release tag of a release tarball (OpenSSL)
-	SHA256  string // tarball checksum
+// Dep is one pinned input of a build, for the Deps tab.
+type Dep struct {
+	Name     string
+	Pin      string // the pin that names its version, in readPins
+	License  string
+	Category string
+	Purpose  string
 }
 
-var reVersionVar = regexp.MustCompile(`export ([A-Z0-9_]+)="\$\{[A-Z0-9_]+:-([^}]*)\}"`)
+// dependencies are the pinned inputs, in the order of the tab.
+func dependencies() []Dep {
+	return []Dep{
+		{"libsmb2", "LIBSMB2_VERSION", "LGPL-2.1+", "In every library", "the SMB2 and SMB3 client, with our patches"},
+		{"OpenSSL", "OPENSSL_VERSION", "Apache-2.0", "In every library", "its libcrypto, linked inside"},
+		{"Android NDK", "NDK_VERSION", "", "Toolchains", "Android; on this computer, not in Docker"},
+		{"OpenHarmony SDK", "OHOS_SDK_VERSION", "", "Toolchains", "OHOS; downloaded by the first build"},
+		{"llvm-mingw", "LLVM_MINGW_RELEASE", "", "Toolchains", "Windows; in its image"},
+		{"Linux system", "linux", "", "Toolchains", "Linux; the oldest glibc the library loads on"},
+		{"Tizen packages", "tizen", "", "Toolchains", "Tizen; the sysroot, for TVs from 2021"},
+	}
+}
+
+var (
+	reVersionVar = regexp.MustCompile(`export ([A-Z0-9_]+)="\$\{[A-Z0-9_]+:-([^}]*)\}"`)
+	reOhosSDK    = regexp.MustCompile(`(?m)^OHOS_SDK_VERSION="([^"]+)"`)
+	reMingw      = regexp.MustCompile(`(?m)^ARG LLVM_MINGW_RELEASE=(\S+)`)
+	reLinuxImage = regexp.MustCompile(`(?m)^FROM ubuntu:([0-9.]+)@\S+ AS linux$`)
+	reTizen      = regexp.MustCompile(`Builds the sysroot of the Tizen build from (Tizen [0-9.]+) packages`)
+)
 
 // versionDefaults parses the `export VAR="${VAR:-default}"` lines of
 // _versions.sh: the variables in file order, and the default of each.
@@ -38,27 +56,33 @@ func versionDefaults(scriptsRoot string) (names []string, vars map[string]string
 	return names, vars
 }
 
-// scanDeps reads the pins from the _versions.sh defaults.
-func scanDeps(scriptsRoot string) []depInfo {
-	_, vars := versionDefaults(scriptsRoot)
-	if vars["LIBSMB2_COMMIT"] == "" {
-		return nil
+// readPins reads every pin where the build itself reads it, so that the Deps
+// tab says what a build uses.
+func readPins(scriptsRoot string) map[string]string {
+	_, pins := versionDefaults(scriptsRoot)
+	for _, p := range []struct {
+		pin, file string
+		re        *regexp.Regexp
+		before    string
+	}{
+		{"OHOS_SDK_VERSION", "scripts/ohos/ohos_sdk.sh", reOhosSDK, ""},
+		{"LLVM_MINGW_RELEASE", "docker/Dockerfile", reMingw, ""},
+		{"linux", "docker/Dockerfile", reLinuxImage, "Ubuntu "},
+		{"tizen", "scripts/tizen/tizen_sysroot.py", reTizen, ""},
+	} {
+		data, err := os.ReadFile(filepath.Join(scriptsRoot, filepath.FromSlash(p.file)))
+		if err != nil {
+			continue
+		}
+		if f := p.re.FindStringSubmatch(string(data)); f != nil {
+			pins[p.pin] = p.before + f[1]
+		}
 	}
-	deps := []depInfo{{
-		Name:    "libsmb2",
-		Version: vars["LIBSMB2_VERSION"],
-		Commit:  vars["LIBSMB2_COMMIT"],
-		SHA256:  vars["LIBSMB2_TARBALL_SHA256"],
-	}}
-	// libcrypto, built by every platform script and linked into each
-	// library.
-	if v := vars["OPENSSL_VERSION"]; v != "" {
-		deps = append(deps, depInfo{
-			Name:    "OpenSSL",
-			Version: v,
-			Tag:     "openssl-" + v,
-			SHA256:  vars["OPENSSL_TARBALL_SHA256"],
-		})
+	// 7.0.0+git20261223.994bc15 is a commit of master.
+	if _, git, ok := strings.Cut(pins["LIBSMB2_VERSION"], "+git"); ok {
+		if _, commit, ok := strings.Cut(git, "."); ok {
+			pins["LIBSMB2_VERSION"] = "master " + commit
+		}
 	}
-	return deps
+	return pins
 }

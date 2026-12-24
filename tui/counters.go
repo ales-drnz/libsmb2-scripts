@@ -4,7 +4,10 @@
 
 package main
 
-import "regexp"
+import (
+	"regexp"
+	"strings"
+)
 
 // logClass is the severity bucket a single build-output line falls into.
 type logClass int
@@ -39,7 +42,8 @@ func (c *counters) add(cl logClass) {
 // Diagnostic patterns are deliberately anchored so we don't mistake "-Werror",
 // "checking for error_at_line... yes", or a filename containing "error" for a
 // real diagnostic. We trust:
-//   - the build scripts' own markers (▶ log · ✓ ok · ⚠ warn · ✗ err), and
+//   - the scripts' own markers (=== step, OK, WARN and FAIL of a check), and
+//     the ones of the orchestrator (▶ ✓ ⚠ ✗), and
 //   - the canonical clang/gcc/ninja/ld diagnostic shapes ("…: error:" etc).
 var (
 	reErr  = regexp.MustCompile(`(?i)(^|\s)(error|fatal error):|undefined reference|Undefined symbols`)
@@ -52,6 +56,12 @@ func classify(line string) logClass {
 	switch {
 	case containsRune(line, '✗'):
 		return clErr
+	case strings.HasPrefix(line, "FAIL "):
+		return clErr
+	case strings.HasPrefix(line, "WARN "):
+		return clWarn
+	case strings.HasPrefix(line, "=== "), strings.HasPrefix(line, "OK "):
+		return clInfo
 	case containsRune(line, '⚠'):
 		return clWarn
 	case containsRune(line, '▶'), containsRune(line, '✓'):
