@@ -539,7 +539,7 @@ int main(int argc, char **argv)
                         break; }
                 case 'u':
                         snprintf(path2, sizeof path2, "%s/gone.bin", dir);
-                        rc = smb2_unlink(smb2, path2); R("unlink", rc);
+                        rc = smb2_unlink(smb2, path2); R("unlink_gone", rc);
                         break;
                 case 'U':
                         snprintf(path2, sizeof path2, "%s/here.bin", dir);

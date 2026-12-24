@@ -114,9 +114,9 @@ transform_other_session_0311	clean-error
 transform_flags_0_0311	clean-error
 transform_plain_inside_0311	clean-error
 transform_at_negotiate	clean-error
-credits_0_everywhere	not-reached
+credits_0_everywhere	timeout
 credits_0_after_tree_connect	accepted
-credits_ffff_everywhere	not-reached
+credits_ffff_everywhere	accepted
 credit_charge_ffff	accepted
 negotiate_structsize_0	clean-error
 negotiate_structsize_65535	clean-error
@@ -335,7 +335,7 @@ open_symlink_error_target_4000_chars	accepted
 open_symlink_error_target_empty	accepted
 open_symlink_error_ctx_311	accepted
 open_symlink_error_ctx_311_cut	clean-error
-open_symlink_loop	not-reached
+open_symlink_loop	clean-error
 read_datalen_gt_asked_all_sent	clean-error
 read_datalen_asked_plus1	clean-error
 read_datalen_64k_for_1	clean-error
@@ -560,8 +560,8 @@ compound_extra_unknown_tail	accepted
 compound_300_unknown	clean-error
 compound_127_unknown	clean-error
 compound_unlink_create_denied	accepted
-compound_unlink_setinfo_fails	accepted
-compound_unlink_close_fails	accepted
+compound_unlink_setinfo_fails	clean-error
+compound_unlink_close_fails	clean-error
 compound_first_fails_rest_ok	MEMORY	upstream leak: smb2_process_query_info_variable keeps the buffer of a reply that fails to decode
 compound_qinfo_fails	accepted
 compound_close_fails	clean-error
@@ -853,7 +853,7 @@ ss_session_flags_guest_anon	accepted
 ss_session_flags_null_anon	accepted
 ss_session_id_0	accepted
 ss_session_id_changes	accepted
-ss_more_processing_forever	not-reached
+ss_more_processing_forever	clean-error
 tree_share_type_0	accepted
 tree_share_type_print	accepted
 tree_share_type_ff	accepted
@@ -965,7 +965,7 @@ od_cancel_sent	accepted
 od_cancel_sent_create_fails	accepted
 od_close_fails	accepted
 od_again_create_fails	clean-error
-wh_none	not-reached
+wh_none	accepted
 wh_write_fails	clean-error
 wh_write_short	clean-error
 wh_write_count_0	clean-error
@@ -974,12 +974,12 @@ wh_create_fails	clean-error
 wh_remove_fails	clean-error
 wh_remove_unanswered	timeout
 wh_remove_closed	clean-error
-bt_none	not-reached
-bt_none_311	not-reached
+bt_none	accepted
+bt_none_311	accepted
 bt_low_credits	timeout
 bt_create_fails	clean-error
-bt_all_creates_fail	not-reached
-bt_set_info_fails	not-reached
+bt_all_creates_fail	clean-error
+bt_set_info_fails	clean-error
 bt_close_fails	clean-error
 bt_key_fails	clean-error
 bt_key_short	clean-error

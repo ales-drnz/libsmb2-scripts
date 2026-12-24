@@ -38,6 +38,8 @@ def run_case(harness, case, timeout, logdir):
     port = int(srv.stdout.readline().split()[1])
     env = dict(os.environ)
     env.pop('LD_PRELOAD', None)
+    # The symbolizer would ask the network for sources at every report.
+    env.pop('DEBUGINFOD_URLS', None)
     env['ASAN_OPTIONS'] = 'detect_leaks=1:abort_on_error=0:exitcode=99'
     env['UBSAN_OPTIONS'] = 'print_stacktrace=1:halt_on_error=1'
     if case.get('anon'):
@@ -59,9 +61,9 @@ def run_case(harness, case, timeout, logdir):
     sout, serr = srv.communicate()
     out = out.decode('utf-8', 'replace')
     err = err.decode('utf-8', 'replace')
-    fired = 'FIRED' in sout or case['name'].startswith('none') or not case.get('cmd_set', True)
+    fired = 'FIRED' in sout
     errors = [l.strip() for l in out.splitlines()
-              if re.search(r'rc=-\d+', l) and not l.strip().startswith('unlink')]
+              if re.search(r'rc=-\d+', l) and not l.strip().startswith('unlink_gone')]
     if 'AddressSanitizer' in err or 'runtime error:' in err:
         outcome = 'MEMORY'
     elif 'LeakSanitizer' in err:

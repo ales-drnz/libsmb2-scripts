@@ -20,7 +20,8 @@ malformed reply. One case per run:
 Every case names the client operations that reach it (`ops`, the letters of
 the C harness; see cases.json written by --list --json) and the dialect the
 server picks. The server prints the port it listens on, then one line when
-the case fired ("FIRED").
+the case fired ("FIRED"): it gave the malformed reply or, in a case that
+names none (`cmd`), a reply of its handlers, or any reply without handlers.
 """
 import argparse
 import json
@@ -363,12 +364,20 @@ class Conn:
         self.fired = False
         self.served = 0
 
+    def fire(self):
+        """Says, once per connection, that the client reached the case."""
+        if not self.fired:
+            self.fired = True
+            print('FIRED', flush=True)
+
     # default handlers: return a Rep
     def handle(self, q):
         h = self.case.get('handlers', {}).get(q.cmd)
         if h:
             r = h(self, q)
             if r is not None:
+                if self.case.get('cmd') is None:
+                    self.fire()
                 return r
         return getattr(self, 'do_' + CMDNAME[q.cmd], self.do_unknown)(q)
 
@@ -535,6 +544,10 @@ class Conn:
             off = end
         if reqs and reqs[0].cmd in case.get('drop', ()):
             return True
+        # A case that names no reply is reached when one of its handlers
+        # answers, or, without handlers, by any request.
+        if reqs and case.get('cmd') is None and not case.get('handlers'):
+            self.fire()
         reps = []
         hit = None
         for q in reqs:
@@ -547,9 +560,8 @@ class Conn:
                      self.count[q.cmd] == case.get('nth', 1)) and
                     (not case.get('ipc_only') or self.ipc) and
                     (case.get('when') is None or case['when'](self, q))):
-                self.fired = True
+                self.fire()
                 hit = r
-                print('FIRED', flush=True)
                 if case.get('rep'):
                     case['rep'](r, q, self)
             reps.append(r)
