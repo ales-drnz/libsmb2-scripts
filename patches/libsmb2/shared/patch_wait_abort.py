@@ -183,10 +183,8 @@ p.replace(
 )
 p.replace(
     "include/libsmb2-private.h",
-    "        unsigned char *crypt;\n"
     "        time_t timeout;\n"
     "};\n",
-    "        unsigned char *crypt;\n"
     "        time_t timeout;\n"
     "\n"
     "        /* dart_smb2: the request of an interrupted sync call, left to\n"

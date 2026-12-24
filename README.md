@@ -221,8 +221,8 @@ Every push to a `release/` branch, and every pull request, runs `.github/workflo
 From 0.2.0, `dart_smb2` gets libsmb2 through a build hook (`hook/build.dart`). When an app builds, the hook downloads the library for the target from the package's `libsmb2-rN` GitHub release and checks its SHA-256. To point the package at a release, run this in `dart_smb2`:
 
 ```bash
-tool/update_libsmb2.sh r24                         # a published release
-tool/update_libsmb2.sh r24 path/to/manifest.json   # before publishing it
+tool/update_libsmb2.sh r25                         # a published release
+tool/update_libsmb2.sh r25 path/to/manifest.json   # before publishing it
 ```
 
 It writes the release and the hashes from `manifest.json` into the hook.
@@ -270,20 +270,20 @@ Every patch is a Python script with a docstring that says why it exists. It find
 | `patch_file_compound.py` | shared | adds `smb2_read_file()` and `smb2_write_file()`, which read or write a small file in one round trip: CREATE, READ or WRITE, and CLOSE in one compound; with `SMB2_WRITE_FILE_WHOLE` a new file is there whole or not at all |
 | `patch_guest_after_password.py` | shared | refuses a logon with a password that the server makes guest or null, as Windows does |
 | `patch_ksmbd_error_signature.py` | shared | accepts the signature ksmbd puts on a READ or TREE_CONNECT error over the wrong bytes once it verifies over those bytes, so the status reaches the caller; nothing is accepted unsigned |
-| `patch_nterror_reporting.py` | shared | records the NT status of a timeout |
 | `patch_open_share_delete.py` | shared | adds `smb2_open2()`, whose `SMB2_OPEN_SHARE_DELETE` lets one open share delete, for the temporary files `dart_smb2` writes and renames into place: a handle the server keeps for a connection that died no longer blocks their rename or removal |
-| `patch_opendir_compound.py` | shared | sends the CREATE of `opendir` with two QUERY_DIRECTORY and the CLOSE in one compound, so a small directory lists in one round trip instead of four |
+| `patch_opendir_compound.py` | shared | sends the CREATE of `opendir` with two QUERY_DIRECTORY in one compound, goes on from the same handle when the directory has more, and gives the listing without waiting for the CLOSE: a small directory lists in one round trip instead of four, and a large one is never read twice; `smb2_dir_is_closing()` tells whether the server has closed it |
 | `patch_previous_session.py` | shared | adds `smb2_set_previous_session_id()`, with which a new connection closes the session of the one that dropped, and the files it left open on the server |
 | `patch_remove_disposition.py` | shared | removes a file with FileDispositionInformation, as Windows does, so that `unlink` fails on a directory with ksmbd too |
 | `patch_rename_replace.py` | shared | adds `smb2_rename2()`, whose `SMB2_RENAME_REPLACE_IF_EXISTS` replaces an existing file in one step, behind `dart_smb2`'s `rename(..., overwrite: true)` |
-| `patch_scripts_release.py` | shared | adds `smb2_scripts_release()`, which returns the release the library was built as (`LIBSMB2_RELEASE`, e.g. `"r24"`), so `dart_smb2` refuses a libsmb2 of another release or of upstream |
+| `patch_scripts_release.py` | shared | adds `smb2_scripts_release()`, which returns the release the library was built as (`LIBSMB2_RELEASE`, e.g. `"r25"`), so `dart_smb2` refuses a libsmb2 of another release or of upstream |
 | `patch_seal_gcm_no_copy.py` | shared | seals a request with AES-GCM straight from its buffers, without zeroing and copying it first, and frees the sealed copy once it is sent |
 | `patch_session_setup_signed.py` | shared | requires a signed final session setup reply on SMB 3.1.1 for a session that is not guest or null, and compares signatures in constant time |
 | `patch_signing_gmac.py` | shared | signs with AES-GMAC on SMB 3.1.1 when the server offers it, instead of AES-CMAC |
 | `patch_tcp_keepalive.py` | shared | turns on TCP keepalive with short times (60 s idle, 10 s apart, 3 probes), so a peer gone without a FIN is found in about 90 seconds |
+| `patch_timeout_progress.py` | shared | keeps a request past its timeout while bytes arrive, or leave a socket that was full, until none did for that time or the reply to a request made after the deadline came first; a server that answers nothing is found as soon as before |
+| `patch_timeout_strict.py` | shared | adds `smb2_set_strict_timeout()`, for the requests that expire at their timeout all the same: those nobody waits for |
 | `patch_utimes.py` | shared | adds `smb2_utimes()`, behind `dart_smb2`'s `setFileTimes` |
 | `patch_wait_abort.py` | shared | adds `smb2_set_interrupt_fd()`, which ends the sync call in progress from another thread and keeps the connection up, its requests left to complete as orphans |
-| `patch_windows_headers.py` | windows | builds with llvm-mingw's headers |
 
 Links to directories: `unlink` opens the link itself (`FILE_OPEN_REPARSE_POINT`) and now asks for a non-directory, so on Windows a directory junction or directory symlink is no longer removed by `unlink`, which fails with `STATUS_FILE_IS_A_DIRECTORY`: remove it with `rmdir`, which removes the link and leaves its target alone. Samba follows symlinks on the server and libsmb2 does not negotiate the SMB3 POSIX extensions, so a Samba symlink to a directory cannot be removed over SMB2 at all (`unlink` fails as above, `rmdir` with `STATUS_DIRECTORY_NOT_EMPTY` or `STATUS_NOT_A_DIRECTORY`); a symlink to a file is still removed by `unlink`.
 

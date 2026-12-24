@@ -1409,7 +1409,7 @@ C('rf_202_e2big', 'RWL', CREATE, group=F, ver=0x0202,
   desc='SMB 2.0.2: a read_file above 64 KiB is refused (-E2BIG), the rest goes')
 
 
-# ── the opendir compound (CREATE + QUERY_DIRECTORY x 2 + CLOSE; patch_opendir_compound.py)
+# ── the opendir compound (CREATE + QUERY_DIRECTORY x 2; patch_opendir_compound.py)
 O = 'opendir-compound'
 
 
@@ -1471,10 +1471,37 @@ C('od_cancel_sent', 'D', CREATE, group=O, desc='opendir_async_pdu freed once its
 C('od_cancel_sent_create_fails', 'D', CREATE, lambda r, q, c: r.error(ST_ACCESS_DENIED),
   group=O, desc='opendir_async_pdu freed once sent, and its CREATE fails')
 C('od_close_fails', 'd', CLOSE, lambda r, q, c: r.error(ST_ACCESS_DENIED), group=O,
-  desc='opendir compound: every entry came, the CLOSE fails (closed again apart)')
-C('od_again_create_fails', 'd', CREATE, lambda r, q, c: r.error(ST_ACCESS_DENIED), nth=2,
-  group=O, handlers={QUERY_DIRECTORY: h_qdir_script('dir', 'dir2', 'dir')},
-  desc='opendir compound: more entries than two replies, the CREATE of the listing again fails')
+  desc='opendir compound: every entry came, the CLOSE fails (nobody waits for it)')
+
+
+# Replies that take longer than the timeout to arrive, and the ones behind
+# them (patch_timeout_progress.py): they arrive all the same. Not the reply
+# that never comes, whatever else does.
+def drip(pieces=10, gap=0.4):
+    def f(p, c, parts, i):
+        data = nb(p)
+        k = max(1, -(-len(data) // pieces))
+        out = []
+        for at in range(0, len(data), k):
+            out += [data[at:at + k], gap]
+        return out, None
+    return f
+
+
+Y = 'slow-link'
+C('slow_opendir', 'd', CREATE, group=Y, wall=30, frame=drip(),
+  desc='opendir compound: the reply comes in 10 pieces over 4 s')
+C('slow_read_file', 'R', CREATE, nth=4, group=Y, wall=30, frame=drip(),
+  desc='read_file of 300000: the reply comes in 10 pieces over 4 s')
+C('slow_open_read', 'P', CREATE, nth=4, group=Y, wall=30, frame=drip(),
+  desc='open_read of 300000: the reply comes in 10 pieces over 4 s')
+C('slow_batch', 'B', CREATE, nth=2, group=Y, wall=40, frame=drip(),
+  desc='batches: one reply comes in 10 pieces over 4 s, ahead of the others')
+C('slow_then_stall', 'd', CREATE, group=Y, wall=30,
+  frame=lambda p, c, parts, i: (drip()(p, c, parts, i)[0][:12], 'stall'),
+  desc='opendir compound: six pieces of the reply over 2.4 s, then silence')
+C('unanswered_read', 'oZ', READ, group=Y, wall=30, frame=lambda p, c, parts, i: ([], None),
+  desc='a read is never answered, the echoes after it are')
 
 
 # SMB2_WRITE_FILE_WHOLE (harness op H): what the failed write left is removed

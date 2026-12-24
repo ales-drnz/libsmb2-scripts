@@ -964,7 +964,12 @@ od_low_credits	accepted
 od_cancel_sent	accepted
 od_cancel_sent_create_fails	accepted
 od_close_fails	accepted
-od_again_create_fails	clean-error
+slow_opendir	accepted
+slow_read_file	accepted
+slow_open_read	accepted
+slow_batch	accepted
+slow_then_stall	timeout
+unanswered_read	timeout
 wh_none	accepted
 wh_write_fails	clean-error
 wh_write_short	clean-error

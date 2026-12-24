@@ -29,6 +29,8 @@
  *   J a batch of 6 copies, interrupted, then an echo once its replies came
  *   Q fstat, interrupted, then an echo once its reply has come
  *   K readlink, interrupted, then an echo once its reply has come
+ *   Z a read the server never answers, with echoes that it does; aborts
+ *     when it has not timed out within 6 timeouts
  * Exit code 0 whenever the library returned (errors are printed);
  * sanitizer reports abort the process.
  */
@@ -68,6 +70,12 @@ static struct smb2_context *ctx_new(void)
         if (getenv("H_SIGN")) smb2_set_sign(smb2, 1);
         if (getenv("H_SEAL")) smb2_set_seal(smb2, 1);
         return smb2;
+}
+
+static void unanswered_cb(struct smb2_context *smb2, int status, void *data, void *cb_data)
+{
+        (void)smb2; (void)data;
+        *(int *)cb_data = status;
 }
 
 /* The buffers are the exact size of the batch, and gone once it returns. */
@@ -527,6 +535,23 @@ int main(int argc, char **argv)
                         rc = smb2_fstat(smb2, fh, &st); R("fstat_q", rc);
                         interrupt_end(smb2, th);
                         echo_later(smb2);
+                        break; }
+                case 'Z': {
+                        uint8_t buf[100];
+                        time_t t0 = time(NULL);
+                        int got = 1;
+                        if (!fh) break;
+                        rc = smb2_pread_async(smb2, fh, buf, sizeof buf, 0, unanswered_cb, &got);
+                        R("pread_z", rc);
+                        while (rc == 0 && got == 1) {
+                                if (time(NULL) - t0 > 6 * timeout_s) {
+                                        printf("  the read never timed out\n");
+                                        abort();
+                                }
+                                if (smb2_echo(smb2) < 0) break;
+                                usleep(300000);
+                        }
+                        R("answer_z", got);
                         break; }
                 case 'K': {
                         pthread_t th;

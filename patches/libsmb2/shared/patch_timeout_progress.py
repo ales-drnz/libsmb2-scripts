@@ -1,0 +1,447 @@
+# Copyright © 2026 & onwards, Alessandro Di Ronza <ales.drnz@gmail.com>.
+# All rights reserved.
+# Use of this source code is governed by BSD 3-Clause license that can be found in the LICENSE file.
+
+"""A request does not time out while bytes still move.
+
+Every request had a deadline of its own, its timeout after it was made. On
+a slow link the reply to the first of a compound, or of several requests in
+flight, can take longer than that to arrive, and those behind it timed out
+in the queue: a listing or a read of a whole file failed on a link that
+only was slow. An encrypted reply had the same trouble alone, as its PDU is
+known once the frame is whole, and so had a large write, with its bytes on
+their way out.
+
+Past its deadline a request now waits while bytes arrive, or leave a socket
+that was full. It times out once nothing moved for its timeout, or once the
+reply to a request made after its deadline came first: other traffic does
+not keep alive a request the server will never answer. A silent server is
+found as soon as before.
+
+The socket's buffer can hold a request for longer than the timeout too.
+Where the system tells how much of it the peer has (Linux and Android
+TIOCOUTQ, Apple SO_NWRITE) those bytes count as leaving; elsewhere only the
+writes to a full socket do.
+
+The server side of libsmb2 keeps the plain deadline.
+
+Touches:
+  include/libsmb2-private.h  — what moved last, in the context and the PDU
+  include/smb2/libsmb2.h     — what smb2_set_timeout() says
+  lib/pdu.c                  — smb2_pdu_timed_out(), smb2_note_delivered()
+  lib/socket.c               — notes the bytes, smb2_unsent_bytes()
+
+The script is BSD-3-Clause; the code it adds to libsmb2 is distributed
+under libsmb2's LGPL-2.1-or-later.
+"""
+import os
+import sys
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+from _patchlib import Patch  # noqa: E402
+
+p = Patch(sys.argv[1], sentinel=("lib/pdu.c", "smb2_pdu_timed_out("))
+
+p.replace(
+    "include/libsmb2-private.h",
+    "        const struct addrinfo *next_addrinfo;\n"
+    "\n"
+    "        int timeout;\n"
+    "        /* When we last received bytes, to time out a stalled reply */\n"
+    "        time_t last_read;\n"
+    "\n"
+    "#ifdef HAVE_LIBQUIC\n"
+    "        /* \"quic\" URL argument: SMB2 over QUIC (MS-SMB2 2.1) using the\n",
+    "        const struct addrinfo *next_addrinfo;\n"
+    "\n"
+    "        int timeout;\n"
+    "        /* When bytes last arrived, or left a full socket */\n"
+    "        time_t last_io;\n"
+    "        /* When the newest request that has had a reply was created */\n"
+    "        time_t newest_answered;\n"
+    "\n"
+    "#ifdef HAVE_LIBQUIC\n"
+    "        /* \"quic\" URL argument: SMB2 over QUIC (MS-SMB2 2.1) using the\n",
+)
+p.replace(
+    "include/libsmb2-private.h",
+    "        uint8_t seal:1;\n"
+    "        uint32_t crypt_len;\n"
+    "        unsigned char *crypt;\n"
+    "        time_t timeout;\n"
+    "};\n"
+    "\n",
+    "        uint8_t seal:1;\n"
+    "        uint32_t crypt_len;\n"
+    "        unsigned char *crypt;\n"
+    "        time_t created;\n"
+    "        time_t timeout;\n"
+    "};\n"
+    "\n",
+)
+p.replace(
+    "lib/pdu.c",
+    "                }\n"
+    "        }\n"
+    "\n"
+    "        if (smb2->timeout) {\n"
+    "                pdu->timeout = time(NULL) + smb2->timeout;\n"
+    "        }\n"
+    "\n"
+    "        return pdu;\n",
+    "                }\n"
+    "        }\n"
+    "\n"
+    "        pdu->created = time(NULL);\n"
+    "        if (smb2->timeout) {\n"
+    "                pdu->timeout = pdu->created + smb2->timeout;\n"
+    "        }\n"
+    "\n"
+    "        return pdu;\n",
+)
+p.replace(
+    "lib/pdu.c",
+    "        }\n"
+    "}\n"
+    "\n"
+    "void smb2_timeout_pdus(struct smb2_context *smb2)\n"
+    "{\n"
+    "        struct smb2_pdu *pdu, *next;\n",
+    "        }\n"
+    "}\n"
+    "\n"
+    "/*\n"
+    " * A reply, or a large request, can take longer than the timeout to cross a\n"
+    " * slow link, and holds up those behind it. So past its deadline a pdu still\n"
+    " * waits while bytes move, until nothing did for its timeout or the reply to\n"
+    " * a request made after its deadline has overtaken it.\n"
+    " */\n"
+    "static int\n"
+    "smb2_pdu_timed_out(struct smb2_context *smb2, struct smb2_pdu *pdu, time_t t)\n"
+    "{\n"
+    "        if (!pdu->timeout || pdu->timeout >= t) {\n"
+    "                return 0;\n"
+    "        }\n"
+    "        if (smb2_is_server(smb2) || !SMB2_VALID_SOCKET(smb2->fd)) {\n"
+    "                return 1;\n"
+    "        }\n"
+    "        if (pdu != smb2->pdu && smb2->newest_answered > pdu->timeout) {\n"
+    "                return 1;\n"
+    "        }\n"
+    "        return smb2->last_io + (pdu->timeout - pdu->created) < t;\n"
+    "}\n"
+    "\n"
+    "void smb2_timeout_pdus(struct smb2_context *smb2)\n"
+    "{\n"
+    "        struct smb2_pdu *pdu, *next;\n",
+)
+p.replace(
+    "lib/pdu.c",
+    "        pdu = smb2->outqueue;\n"
+    "        while (pdu) {\n"
+    "                next = pdu->next;\n"
+    "                if (pdu->timeout && pdu->timeout < t) {\n"
+    "                        struct smb2_pdu *p;\n"
+    "\n"
+    "                        SMB2_LIST_REMOVE(&smb2->outqueue, pdu);\n",
+    "        pdu = smb2->outqueue;\n"
+    "        while (pdu) {\n"
+    "                next = pdu->next;\n"
+    "                if (smb2_pdu_timed_out(smb2, pdu, t)) {\n"
+    "                        struct smb2_pdu *p;\n"
+    "\n"
+    "                        SMB2_LIST_REMOVE(&smb2->outqueue, pdu);\n",
+)
+p.replace(
+    "lib/pdu.c",
+    "                if (pdu->timeout && pdu->timeout < t) {\n"
+    "                        SMB2_LIST_REMOVE(&smb2->waitqueue, pdu);\n",
+    "                if (smb2_pdu_timed_out(smb2, pdu, t)) {\n"
+    "                        SMB2_LIST_REMOVE(&smb2->waitqueue, pdu);\n",
+)
+p.replace(
+    "lib/pdu.c",
+    "         * stream cannot be read from the middle of it.\n"
+    "         */\n"
+    "        pdu = smb2->pdu;\n"
+    "        if (!smb2_is_server(smb2) && pdu && pdu->timeout &&\n"
+    "            pdu->timeout < t && smb2->last_read + smb2->timeout < t) {\n"
+    "                smb2->pdu = NULL;\n"
+    "                smb2_close_context(smb2);\n"
+    "                smb2_free_iovector(smb2, &smb2->in);\n",
+    "         * stream cannot be read from the middle of it.\n"
+    "         */\n"
+    "        pdu = smb2->pdu;\n"
+    "        if (!smb2_is_server(smb2) && pdu && smb2_pdu_timed_out(smb2, pdu, t)) {\n"
+    "                smb2->pdu = NULL;\n"
+    "                smb2_close_context(smb2);\n"
+    "                smb2_free_iovector(smb2, &smb2->in);\n",
+)
+p.replace(
+    "lib/socket.c",
+    "                        return -1;\n"
+    "                }\n"
+    "\n"
+    "                pdu->out.num_done += (size_t)count;\n"
+    "\n"
+    "                if (pdu->out.num_done == SMB2_SPL_SIZE + spl) {\n",
+    "                        return -1;\n"
+    "                }\n"
+    "\n"
+    "                /* The socket was full and has drained */\n"
+    "                if (pdu->out.num_done) {\n"
+    "                        smb2->last_io = time(NULL);\n"
+    "                }\n"
+    "                pdu->out.num_done += (size_t)count;\n"
+    "\n"
+    "                if (pdu->out.num_done == SMB2_SPL_SIZE + spl) {\n",
+)
+p.replace(
+    "lib/socket.c",
+    "                return -1;\n"
+    "        }\n"
+    "        if (count > 0) {\n"
+    "                smb2->last_read = time(NULL);\n"
+    "        }\n"
+    "        if (count == 0) {\n"
+    "                /* remote side has closed the socket. */\n",
+    "                return -1;\n"
+    "        }\n"
+    "        if (count > 0) {\n"
+    "                smb2->last_io = time(NULL);\n"
+    "        }\n"
+    "        if (count == 0) {\n"
+    "                /* remote side has closed the socket. */\n",
+)
+p.replace(
+    "lib/socket.c",
+    "                                }\n"
+    "\n"
+    "                                SMB2_LIST_REMOVE(&smb2->waitqueue, pdu);\n"
+    "                        } else {\n"
+    "                                /* oplock and lease break notifications won't have a pdu so make one\n"
+    "                                 * oplock replies (that are NOT notifications, i.e. have a valid message_id)\n",
+    "                                }\n"
+    "\n"
+    "                                SMB2_LIST_REMOVE(&smb2->waitqueue, pdu);\n"
+    "                                if (pdu->created > smb2->newest_answered) {\n"
+    "                                        smb2->newest_answered = pdu->created;\n"
+    "                                }\n"
+    "                        } else {\n"
+    "                                /* oplock and lease break notifications won't have a pdu so make one\n"
+    "                                 * oplock replies (that are NOT notifications, i.e. have a valid message_id)\n",
+)
+
+# ── the bytes still in the buffer of the socket ──────────────────────────────
+p.replace(
+    "include/libsmb2-private.h",
+    "        time_t last_io;\n"
+    "        /* When the newest request that has had a reply was created */\n"
+    "        time_t newest_answered;\n"
+    "\n"
+    "#ifdef HAVE_LIBQUIC\n"
+    "        /* \"quic\" URL argument: SMB2 over QUIC (MS-SMB2 2.1) using the\n",
+    "        time_t last_io;\n"
+    "        /* When the newest request that has had a reply was created */\n"
+    "        time_t newest_answered;\n"
+    "        /* Bytes given to the socket, and those of them the peer has */\n"
+    "        uint64_t written;\n"
+    "        uint64_t delivered;\n"
+    "\n"
+    "#ifdef HAVE_LIBQUIC\n"
+    "        /* \"quic\" URL argument: SMB2 over QUIC (MS-SMB2 2.1) using the\n",
+)
+p.replace(
+    "include/libsmb2-private.h",
+    "        uint32_t crypt_len;\n"
+    "        unsigned char *crypt;\n"
+    "        time_t created;\n"
+    "        time_t timeout;\n"
+    "};\n"
+    "\n",
+    "        uint32_t crypt_len;\n"
+    "        unsigned char *crypt;\n"
+    "        time_t created;\n"
+    "        uint64_t written_end;   /* smb2->written after its last byte */\n"
+    "        time_t last_delivered;  /* when we last saw some of it delivered */\n"
+    "        time_t timeout;\n"
+    "};\n"
+    "\n",
+)
+p.replace(
+    "include/libsmb2-private.h",
+    "int smb2_read_from_buf(struct smb2_context *smb2);\n"
+    "void smb2_change_events(struct smb2_context *smb2, t_socket fd, int events);\n"
+    "void smb2_timeout_pdus(struct smb2_context *smb2);\n"
+    "\n"
+    "struct connect_data;                                           /* defined in libsmb2.c */\n"
+    "void free_c_data(struct smb2_context*, struct connect_data*);  /* defined in libsmb2.c */\n",
+    "int smb2_read_from_buf(struct smb2_context *smb2);\n"
+    "void smb2_change_events(struct smb2_context *smb2, t_socket fd, int events);\n"
+    "void smb2_timeout_pdus(struct smb2_context *smb2);\n"
+    "int smb2_unsent_bytes(struct smb2_context *smb2);\n"
+    "\n"
+    "struct connect_data;                                           /* defined in libsmb2.c */\n"
+    "void free_c_data(struct smb2_context*, struct connect_data*);  /* defined in libsmb2.c */\n",
+)
+p.replace(
+    "lib/pdu.c",
+    "        if (pdu != smb2->pdu && smb2->newest_answered > pdu->timeout) {\n"
+    "                return 1;\n"
+    "        }\n"
+    "        return smb2->last_io + (pdu->timeout - pdu->created) < t;\n"
+    "}\n"
+    "\n"
+    "void smb2_timeout_pdus(struct smb2_context *smb2)\n",
+    "        if (pdu != smb2->pdu && smb2->newest_answered > pdu->timeout) {\n"
+    "                return 1;\n"
+    "        }\n"
+    "        t -= pdu->timeout - pdu->created;\n"
+    "        return smb2->last_io < t && pdu->last_delivered < t;\n"
+    "}\n"
+    "\n"
+    "/*\n"
+    " * The socket buffer can hold a request for longer than the timeout after\n"
+    " * we have written all of it: note which requests are still leaving it.\n"
+    " */\n"
+    "static void\n"
+    "smb2_note_delivered(struct smb2_context *smb2, time_t t)\n"
+    "{\n"
+    "        struct smb2_pdu *pdu;\n"
+    "        int unsent;\n"
+    "\n"
+    "        if (smb2_is_server(smb2) || smb2->delivered == smb2->written) {\n"
+    "                return;\n"
+    "        }\n"
+    "        unsent = smb2_unsent_bytes(smb2);\n"
+    "        if (unsent < 0 || smb2->written - unsent <= smb2->delivered) {\n"
+    "                return;\n"
+    "        }\n"
+    "        for (pdu = smb2->waitqueue; pdu; pdu = pdu->next) {\n"
+    "                if (pdu->written_end > smb2->delivered) {\n"
+    "                        pdu->last_delivered = t;\n"
+    "                }\n"
+    "        }\n"
+    "        smb2->delivered = smb2->written - unsent;\n"
+    "}\n"
+    "\n"
+    "void smb2_timeout_pdus(struct smb2_context *smb2)\n",
+)
+p.replace(
+    "lib/pdu.c",
+    "        struct smb2_pdu *pdu, *next;\n"
+    "        time_t t = time(NULL);\n"
+    "\n"
+    "        pdu = smb2->outqueue;\n"
+    "        while (pdu) {\n"
+    "                next = pdu->next;\n",
+    "        struct smb2_pdu *pdu, *next;\n"
+    "        time_t t = time(NULL);\n"
+    "\n"
+    "        smb2_note_delivered(smb2, t);\n"
+    "\n"
+    "        pdu = smb2->outqueue;\n"
+    "        while (pdu) {\n"
+    "                next = pdu->next;\n",
+)
+p.replace(
+    "lib/socket.c",
+    "#include <unistd.h>\n"
+    "#endif\n"
+    "\n"
+    "#ifdef HAVE_SYS_UNISTD_H\n"
+    "#include <sys/unistd.h>\n"
+    "#endif\n",
+    "#include <unistd.h>\n"
+    "#endif\n"
+    "\n"
+    "#ifdef __linux__\n"
+    "#include <sys/ioctl.h>\n"
+    "#endif\n"
+    "\n"
+    "#ifdef HAVE_SYS_UNISTD_H\n"
+    "#include <sys/unistd.h>\n"
+    "#endif\n",
+)
+p.replace(
+    "lib/socket.c",
+    "        return 0;\n"
+    "}\n"
+    "\n"
+    "int\n"
+    "smb2_write_to_socket(struct smb2_context *smb2)\n"
+    "{\n",
+    "        return 0;\n"
+    "}\n"
+    "\n"
+    "/* Bytes written to the socket that the peer has not acknowledged, or -1\n"
+    " * where the system does not tell. */\n"
+    "int\n"
+    "smb2_unsent_bytes(struct smb2_context *smb2)\n"
+    "{\n"
+    "        int n = -1;\n"
+    "#if defined(__linux__)\n"
+    "        if (ioctl(smb2->fd, TIOCOUTQ, &n) != 0) {\n"
+    "                return -1;\n"
+    "        }\n"
+    "#elif defined(SO_NWRITE)\n"
+    "        socklen_t len = sizeof(n);\n"
+    "\n"
+    "        if (getsockopt(smb2->fd, SOL_SOCKET, SO_NWRITE, &n, &len) != 0) {\n"
+    "                return -1;\n"
+    "        }\n"
+    "#endif\n"
+    "        return n;\n"
+    "}\n"
+    "\n"
+    "int\n"
+    "smb2_write_to_socket(struct smb2_context *smb2)\n"
+    "{\n",
+)
+p.replace(
+    "lib/socket.c",
+    "                        smb2->last_io = time(NULL);\n"
+    "                }\n"
+    "                pdu->out.num_done += (size_t)count;\n"
+    "\n"
+    "                if (pdu->out.num_done == SMB2_SPL_SIZE + spl) {\n"
+    "                        SMB2_LIST_REMOVE(&smb2->outqueue, pdu);\n",
+    "                        smb2->last_io = time(NULL);\n"
+    "                }\n"
+    "                pdu->out.num_done += (size_t)count;\n"
+    "                smb2->written += (uint64_t)count;\n"
+    "\n"
+    "                if (pdu->out.num_done == SMB2_SPL_SIZE + spl) {\n"
+    "                        SMB2_LIST_REMOVE(&smb2->outqueue, pdu);\n",
+)
+p.replace(
+    "lib/socket.c",
+    "                                 * PDUs as individual PDUs.\n"
+    "                                 */\n"
+    "                                pdu->next_compound = NULL;\n"
+    "\n"
+    "                                if (!smb2_is_server(smb2)) {\n"
+    "                                        smb2->credits -= smb2_get_real_credit_charge_for_one_pdu(smb2, &pdu->header);\n",
+    "                                 * PDUs as individual PDUs.\n"
+    "                                 */\n"
+    "                                pdu->next_compound = NULL;\n"
+    "                                pdu->written_end = smb2->written;\n"
+    "\n"
+    "                                if (!smb2_is_server(smb2)) {\n"
+    "                                        smb2->credits -= smb2_get_real_credit_charge_for_one_pdu(smb2, &pdu->header);\n",
+)
+
+# ── what the API promises ────────────────────────────────────────────────────
+p.replace(
+    "include/smb2/libsmb2.h",
+    " * SMB2_STATUS_IO_TIMEOUT.\n"
+    " * If you use timeouts",
+    " * SMB2_STATUS_IO_TIMEOUT.\n"
+    " * A command waits longer while bytes still arrive, or leave a socket that\n"
+    " * was full: until none did for that time, or the reply to a command queued\n"
+    " * after it had expired came first.\n"
+    " * If you use timeouts",
+)
+
+p.done("Patched the timeouts: a request waits while bytes move")

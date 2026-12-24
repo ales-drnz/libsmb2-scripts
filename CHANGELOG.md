@@ -1,3 +1,24 @@
+## [0.7.5] - 24-12-2026
+
+### All platforms
+**Added**
+- `patch_timeout_progress.py`: a request no longer times out while bytes arrive, or leave a socket that was full.
+- `patch_timeout_strict.py`: `smb2_set_strict_timeout()`, for the requests that keep a fixed deadline.
+
+**Changed**
+- `patch_opendir_compound.py`: a directory with more entries than one round trip brings goes on from the same handle instead of starting again, and the listing no longer waits for the CLOSE; `smb2_dir_is_closing()` tells whether the server has closed the directory.
+- `patch_ksmbd_error_signature.py` compares signatures with the function of `patch_session_setup_signed.py`.
+
+**Fixed**
+- `patch_batch.py`: a batch cut short by the connection reports the status of that, not one of an earlier request.
+
+**Removed**
+- `patch_nterror_reporting.py` and `patch_windows_headers.py`, which upstream no longer needs.
+
+### Checks
+**Added**
+- The hostile server answers more slowly than the timeout, and leaves a read unanswered while it answers the rest.
+
 ## [0.7.4] - 24-12-2026
 
 ### All platforms

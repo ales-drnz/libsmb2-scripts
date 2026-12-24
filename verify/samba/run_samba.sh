@@ -138,8 +138,8 @@ trap 'kill "$proxy" 2>/dev/null || true; [ "${KEEP:-0}" = 1 ] || docker rm -f "$
 for i in $(seq 50); do grep -q '^listening' "$OUT/proxy.txt" && break; sleep 0.1; done
 PPORT="$(sed -n 's/^listening on 127.0.0.1:\([0-9]*\)$/\1/p' "$OUT/proxy.txt")"
 ifail=0
-# Round trips: a listing that fits in two replies is one compound of four
-# requests, and open_read one of two, its close another.
+# Round trips: a listing that fits in two replies is one compound of three
+# requests and a close nobody waits for, and open_read one of two, its close another.
 frames_of() {  # <command...>: the requests it sent, "|" between compounds
   local n0; n0="$(wc -l < "$OUT/requests.txt")"
   "$@" >/dev/null || return 1
@@ -157,7 +157,7 @@ print(" ".join(out))'
 }
 PRUN=("$T" "127.0.0.1:$PPORT" public 0x0311 0 0)
 got="$(frames_of "${PRUN[@]}" list ls2 "$OUT/got.tsv")"
-want="CREATE QUERY_DIRECTORY QUERY_DIRECTORY CLOSE"
+want="CREATE QUERY_DIRECTORY QUERY_DIRECTORY | CLOSE"
 [ "$got" = "$want" ] || { echo "FAIL listing ls2 sent: $got (want $want)"; ifail=1; }
 got="$(frames_of "${PRUN[@]}" or rf/s8)"
 want="CREATE READ | CLOSE"

@@ -28,6 +28,9 @@ only when it verifies there, so every byte the client uses is still
 authenticated: nothing is accepted unsigned. Not for AES-GMAC, which ksmbd
 does not offer, nor when libsmb2 is the server.
 
+Uses smb2_signature_differs() of patch_session_setup_signed.py and the
+signing_algorithm of patch_signing_gmac.py.
+
 The script is BSD-3-Clause; the code it adds to libsmb2 is distributed
 under libsmb2's LGPL-2.1-or-later.
 """
@@ -79,21 +82,7 @@ p.replace(
     "lib/socket.c",
     "static int\n"
     "smb2_reply_matches_request(struct smb2_context *smb2, struct smb2_pdu *pdu)\n",
-    r'''/* Whether the 16-byte signatures differ, in a time that does not depend
- * on where. */
-static int
-smb2_ksmbd_signature_differs(const uint8_t *a, const uint8_t *b)
-{
-        uint8_t d = 0;
-        int i;
-
-        for (i = 0; i < 16; i++) {
-                d |= a[i] ^ b[i];
-        }
-        return d != 0;
-}
-
-/*
+    r'''/*
  * ksmbd before Linux 7.3 (df3e2150f3ea) signs some error responses over
  * the wrong bytes, with the session's signing key all the same:
  *  - an error to a READ: with the iovec before it, so the 4-byte RFC1002
@@ -150,7 +139,7 @@ smb2_ksmbd_error_signature(struct smb2_context *smb2, const uint8_t *signature)
                 v.buf = buf + 4;
                 v.len = SMB2_HEADER_SIZE + 9;
                 if (smb2_calc_signature_raw(smb2, mac, &v, 1) == 0 &&
-                    !smb2_ksmbd_signature_differs(mac, signature)) {
+                    !smb2_signature_differs(mac, signature)) {
                         return 1;
                 }
                 /* since 7.3: all of it, signed while the second copy of
@@ -158,7 +147,7 @@ smb2_ksmbd_error_signature(struct smb2_context *smb2, const uint8_t *signature)
                 memset(buf + 4 + SMB2_HEADER_SIZE + 16 + 48, 0, 16);
                 v.len = len;
                 return smb2_calc_signature_raw(smb2, mac, &v, 1) == 0 &&
-                        !smb2_ksmbd_signature_differs(mac, signature);
+                        !smb2_signature_differs(mac, signature);
         }
         if (smb2->hdr.command != SMB2_READ) {
                 return 0;
@@ -177,7 +166,7 @@ smb2_ksmbd_error_signature(struct smb2_context *smb2, const uint8_t *signature)
                 v.len = smb2->prev_rsp_len + len;
         }
         return smb2_calc_signature_raw(smb2, mac, &v, 1) == 0 &&
-                !smb2_ksmbd_signature_differs(mac, signature);
+                !smb2_signature_differs(mac, signature);
 }
 
 /* Keep the response just verified, as received, for

@@ -178,8 +178,8 @@ struct batch {
         int *status;
         int next, in_flight;
         int starting;
-        /* the -errno of what ended the connection or the call, or 0 */
-        int stopped;
+        /* the NT status of what ended the connection or the call, or 0 */
+        uint32_t stopped;
         smb2_command_cb cb;
         void *cb_data;
 };
@@ -277,7 +277,7 @@ batch_ends(struct batch *b, uint32_t status)
                 return 0;
         }
         if (b->stopped == 0) {
-                b->stopped = -nterror_to_errno(status);
+                b->stopped = status;
         }
         return 1;
 }
@@ -717,7 +717,12 @@ batch_start(struct smb2_context *smb2, struct batch *b)
         }
         data.n = b->n;
         data.status = b->status;
-        b->cb(smb2, b->stopped, &data, b->cb_data);
+        if (b->stopped != 0) {
+                /* a copy's own callbacks do not record it */
+                smb2_set_nterror(smb2, b->stopped, "Batch failed with (0x%08x) %s",
+                                 b->stopped, nterror_to_str(b->stopped));
+        }
+        b->cb(smb2, -nterror_to_errno(b->stopped), &data, b->cb_data);
         batch_free(b);
 }
 
