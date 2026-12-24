@@ -60,7 +60,7 @@ Samba follows symlinks on the server, and libsmb2 does not negotiate the SMB3 PO
 `verify/hostile` checks the client against a server that misbehaves on purpose: `hostile_server.py`, with one case of `hostile_cases.py` per misbehaviour. The client is an ASan and UBSan build of the patched tree.
 
 ```bash
-verify/hostile/run_sweep.sh <out_dir>   # outside the repository
+./build hostile
 ```
 
 It builds the client, runs every case and compares each outcome with `expected.tsv` (`check_sweep.py --strict`). A case that ended well fails when it now ends in a sanitizer report, a crash or a call that never returns. So does a known-bad case, listed with its reason, that ends badly in another way.
@@ -69,7 +69,11 @@ It builds the client, runs every case and compares each outcome with `expected.t
 
 ### A real server
 
-`verify/samba/run_samba.sh` runs listings, batches and interrupted calls against a Samba container.
+`./build samba` (`verify/samba/run_samba.sh`) runs listings, batches and interrupted calls against a Samba container, on SMB 2.1, 3.0.2 and 3.1.1.
+
+### The last release
+
+`./build compare` runs the library of your computer, taken from `release_builds/`, beside the one of the last published release. Both make the same calls to a Samba container and to the hostile server. Something gone or different is a failure, unless `verify/compare/expected_changes.txt` names it for that release.
 
 ---
 
@@ -117,7 +121,9 @@ The link order is fixed (`LC_ALL=C`), so the same sources give the same bytes.
 - `./build verify` on an x86_64 and an arm64 runner, so both Linux libraries are also loaded on glibc 2.31. The macOS job loads the library it has built, and the tvOS job loads its simulator slice in an Apple TV simulator;
 - `ohos-emulator` boots the OpenHarmony emulator (Oniro, x86_64 with KVM and arm64 under TCG), and `tizen-device` starts the Tizen libraries through the loader of Tizen's glibc 2.30 (armv7l under qemu-arm). In both, `verify/device/device_smoke.c` connects to a Samba container over SMB 3.1.1, signed and then sealed, and writes, reads back and lists 1 MiB;
 - `lint` runs `gofmt`, `go vet` and `go test` on the menu, ShellCheck on the scripts, `scripts/check_patches.sh` and `.github/scripts/credit_check.sh`, which fails when someone whose issue the version closes is not credited in the CHANGELOG;
-- `sweep` runs every case of `verify/hostile`, eight at a time.
+- `sweep` runs every case of `verify/hostile`, eight at a time;
+- `compare` runs each library beside the one of the last published release, on its own system (`.github/workflows/compare.yml`; OHOS and Tizen do it in the jobs above);
+- `gate` is red when a library was not built, checked or compared.
 
 `.github/workflows/nightly.yml` runs every night `verify/samba/run_samba.sh`, then 200 iterations of `verify/hostile/fuzz_campaign.py` with a fixed seed against that Samba. It fails on any sanitizer report, crash or client that never returns, apart from the upstream leaks `expected.tsv` already knows of (`verify/hostile/check_campaign.py`).
 
@@ -127,5 +133,6 @@ The link order is fixed (`LC_ALL=C`), so the same sources give the same bytes.
 
 1. Build all fourteen libraries, usually by pushing a `release/` branch.
 2. In `dart_smb2`, run `tool/update_libsmb2.sh rN path/to/manifest.json` with the manifest of that Build, and push its own `release/` branch. While `libsmb2-rN` is not published, its CI finds the latest successful Build of rN by itself and tests its libraries. It needs the secret `LIBSMB2_SCRIPTS_TOKEN` (see `dart_smb2`'s `.github/workflows/ci.yml`).
-3. Tag the commit `libsmb2-rN` in this repository.
-4. Create the `libsmb2-rN` release on `dart_smb2` and upload the libraries, `COPYING`, `LICENCE-LGPL-2.1.txt`, `LICENSE-OpenSSL.txt`, `manifest.json` and `SHA256SUMS`, naming this repository's commit in its notes. From then on `dart_smb2`'s CI takes the published release.
+3. Run `.github/ci/release_gate.sh <run id>` on the Build: it refuses one in which a library was not compared, or any job is not green.
+4. Tag the commit `libsmb2-rN` in this repository.
+5. Create the `libsmb2-rN` release on `dart_smb2` and upload the libraries, `COPYING`, `LICENCE-LGPL-2.1.txt`, `LICENSE-OpenSSL.txt`, `manifest.json` and `SHA256SUMS`, naming this repository's commit in its notes. From then on `dart_smb2`'s CI takes the published release.

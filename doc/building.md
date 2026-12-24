@@ -157,6 +157,18 @@ It uses clang 18 of its own image against a sysroot of Tizen 6.0 packages, fetch
 # build Linux, then verify everything built
 ./build linux verify
 
+# the library of this computer beside the last release (Docker, a C compiler and gh signed in)
+./build compare
+
+# the patched sources against a Samba container (Docker and clang)
+./build samba
+
+# the patched sources against the hostile server (clang)
+./build hostile
+
+# the patches apply in either order, and what they touch compiles (a C compiler)
+./build check-patches
+
 # the patch set
 ./build patches
 
