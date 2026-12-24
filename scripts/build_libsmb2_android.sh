@@ -40,8 +40,6 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/shared/_helpers.sh"
 source "$SCRIPT_DIR/shared/_versions.sh"
-OUTPUT_DIR="$LIBSMB2_SCRIPTS_ROOT/release_builds"
-BUILD_DIR="${BUILD_DIR:-$SCRIPT_DIR/build-android}"
 
 API="${ANDROID_API:-24}"
 if ! [[ "$API" =~ ^[0-9]+$ ]] || (( API < 24 )); then
@@ -85,38 +83,22 @@ case "$(uname -s)" in
 esac
 TOOLCHAIN="$NDK/toolchains/llvm/prebuilt/$HOST/bin"
 
-for tool in perl make; do
-  command -v "$tool" >/dev/null || {
-    echo "error: $tool not found (OpenSSL's Configure needs it)." >&2
-    exit 1
-  }
-done
+need_tools "OpenSSL's Configure needs it" perl make
 
 # OpenSSL's android-* targets take the NDK from ANDROID_NDK_ROOT and pick
 # <triple><API>-clang and llvm-ar from the NDK on PATH.
 export ANDROID_NDK_ROOT="$NDK"
 export PATH="$TOOLCHAIN:$PATH"
-# Configure also reads the compiler, tools and flags from the environment:
-# drop any the caller exported, so libcrypto is built with the NDK's alone,
-# as in CI, and not with a host CC or CFLAGS.
-unset CC CXX CPP AS LD AR RANLIB CROSS_COMPILE \
-  CFLAGS CXXFLAGS CPPFLAGS ASFLAGS LDFLAGS LDLIBS ARFLAGS
+clear_toolchain_env
 
 # ── Sources ──────────────────────────────────────────────────────────────────
 
-echo "=== libsmb2: preparing sources ==="
-rm -rf "$BUILD_DIR"
-mkdir -p "$BUILD_DIR"
-prepare_libsmb2_sources "$BUILD_DIR"
-prepare_openssl_sources "$BUILD_DIR"
-libsmb2_sources
-write_export_lists "$BUILD_DIR"
+begin_build android
 
 echo "=== libsmb2: building for Android ==="
 echo "    NDK:     $NDK ($found_version)"
 echo "    API:     $API"
 echo "    Sources: ${#SOURCES[@]} files"
-mkdir -p "$OUTPUT_DIR"
 
 cc_for_abi() {
   case "$1" in
@@ -144,8 +126,6 @@ build_abi() {
   [ -f "$cc" ] || { echo "error: compiler not found: $cc" >&2; exit 1; }
 
   local build="$BUILD_DIR/$abi"
-  rm -rf "$build"
-  echo ""
   build_libcrypto "$BUILD_DIR/openssl-$abi" "$(openssl_target "$abi")" \
     "-D__ANDROID_API__=$API"
 
@@ -153,30 +133,10 @@ build_abi() {
   compile_objects "$build" "$cc" -- "${OPENSSL_INCLUDES[@]}"
 
   echo "  Linking $abi..."
-  # No SONAME: Flutter bundles the file under the name the package gives it.
-  # -s drops the static symbol table (the Android Gradle plugin would strip
-  # it anyway); the exported API lives in .dynsym, which stays.
-  # libcrypto.a comes after the objects, so only what they use is linked;
-  # the version script keeps its symbols out of .dynsym.
-  "$cc" -shared -s -o "$build/libsmb2.so" "$build"/*.o "$LIBCRYPTO" \
-    -Wl,--version-script="$BUILD_DIR/exports.ver" \
-    -Wl,--build-id=none \
-    -Wl,--gc-sections \
-    "${LIBSMB2_ELF_LDFLAGS[@]}" \
-    -Wl,--as-needed
+  link_elf "$build" "$cc" -- -Wl,--as-needed
 
-  local output="$OUTPUT_DIR/libsmb2_android-${abi}.so"
-  cp "$build/libsmb2.so" "$output"
-  echo "  Output: $output ($(du -h "$output" | cut -f1))"
+  keep_library "$build/libsmb2.so" "libsmb2_android-${abi}.so"
 }
 
-IFS=',' read -ra ABIS_LIST <<< "${ABIS:-arm64-v8a,armeabi-v7a,x86_64}"
-for abi in "${ABIS_LIST[@]}"; do
-  build_abi "$abi"
-done
-
-echo ""
-echo "=== Done ==="
-echo "Output: $OUTPUT_DIR/libsmb2_android-*.so"
-
-if [ "${KEEP_BUILD:-0}" != "1" ]; then rm -rf "$BUILD_DIR"; fi
+build_each build_abi "${ABIS:-arm64-v8a,armeabi-v7a,x86_64}"
+end_build 'libsmb2_android-*.so'

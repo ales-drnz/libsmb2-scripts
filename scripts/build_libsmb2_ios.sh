@@ -41,7 +41,6 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/shared/_helpers.sh"
 source "$SCRIPT_DIR/shared/_versions.sh"
-OUTPUT_DIR="$LIBSMB2_SCRIPTS_ROOT/release_builds"
 APPLE_OS="${APPLE_OS:-ios}"
 # The SDKs, the OS of the target triple and the platform names of each slice.
 case "$APPLE_OS" in
@@ -53,16 +52,9 @@ case "$APPLE_OS" in
     DEVICE_PLATFORM=AppleTVOS; SIM_PLATFORM=AppleTVSimulator; OS_LABEL=tvOS ;;
   *) echo "error: APPLE_OS is ios or tvos, not $APPLE_OS" >&2; exit 1 ;;
 esac
-BUILD_DIR="${BUILD_DIR:-$SCRIPT_DIR/build-$APPLE_OS}"
 DEPLOYMENT_TARGET="${DEPLOYMENT_TARGET:-13.0}"
 
-echo "=== libsmb2: preparing sources ==="
-rm -rf "$BUILD_DIR"
-mkdir -p "$BUILD_DIR"
-prepare_libsmb2_sources "$BUILD_DIR"
-prepare_openssl_sources "$BUILD_DIR"
-libsmb2_sources
-write_export_lists "$BUILD_DIR"
+begin_build "$APPLE_OS"
 
 echo "=== libsmb2: building libsmb2.xcframework for $OS_LABEL ==="
 echo "    Sources: ${#SOURCES[@]} files"
@@ -90,7 +82,6 @@ build_framework() {
   for arch in "$@"; do
     local dir="$build/$arch"
     local target="${arch}-apple-${TRIPLE_OS}${DEPLOYMENT_TARGET}${suffix}"
-    rm -rf "$dir"
     # libcrypto with the same compiler, triple and SDK as libsmb2. The
     # triple goes in its --target= form: Configure would take a separate
     # word for its own target name.
@@ -102,19 +93,7 @@ build_framework() {
       "${OPENSSL_INCLUDES[@]}"
 
     echo "  Linking $label/$arch..."
-    # libcrypto.a comes after the objects, so only what they use is linked;
-    # the exported symbols list keeps its symbols private.
-    # headerpad_max_install_names leaves room in the header for a longer
-    # install name, which the app's build writes.
-    xcrun clang -target "$target" -isysroot "$sdk_path" \
-      -dynamiclib \
-      -install_name "@rpath/libsmb2.framework/libsmb2" \
-      -compatibility_version 1 -current_version 1 \
-      -Wl,-exported_symbols_list,"$BUILD_DIR/exports.txt" \
-      -Wl,-x \
-      -Wl,-dead_strip \
-      -Wl,-headerpad_max_install_names \
-      -o "$dir/libsmb2" "$dir"/*.o "$LIBCRYPTO"
+    link_dylib "$dir" -target "$target" -isysroot "$sdk_path"
     dylibs+=("$dir/libsmb2")
   done
 
@@ -129,50 +108,15 @@ build_framework() {
 
   local platform="$DEVICE_PLATFORM"
   [ "$label" = "simulator" ] && platform="$SIM_PLATFORM"
-  cat > "$fw/Info.plist" <<PLIST
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-  <key>CFBundleDevelopmentRegion</key><string>en</string>
-  <key>CFBundleExecutable</key><string>libsmb2</string>
-  <key>CFBundleIdentifier</key><string>com.ales-drnz.libsmb2</string>
-  <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
-  <key>CFBundleName</key><string>libsmb2</string>
-  <key>CFBundlePackageType</key><string>FMWK</string>
-  <key>CFBundleShortVersionString</key><string>${LIBSMB2_BUNDLE_VERSION}</string>
-  <key>CFBundleVersion</key><string>${LIBSMB2_BUNDLE_VERSION}</string>
-  <key>MinimumOSVersion</key><string>${DEPLOYMENT_TARGET}</string>
-  <key>CFBundleSupportedPlatforms</key><array><string>${platform}</string></array>
-</dict>
-</plist>
-PLIST
+  framework_plist "$fw/Info.plist" \
+    "<key>MinimumOSVersion</key><string>${DEPLOYMENT_TARGET}</string>" \
+    "<key>CFBundleSupportedPlatforms</key><array><string>${platform}</string></array>"
 }
 
 build_framework device    "$DEVICE_SDK" ""           arm64
 build_framework simulator "$SIM_SDK"    "-simulator" arm64 x86_64
 
-echo ""
-echo "  Creating xcframework..."
-mkdir -p "$OUTPUT_DIR"
-rm -rf "$OUTPUT_DIR/libsmb2.xcframework"
-xcodebuild -create-xcframework \
-  -framework "$BUILD_DIR/device/libsmb2.framework" \
-  -framework "$BUILD_DIR/simulator/libsmb2.framework" \
-  -output "$OUTPUT_DIR/libsmb2.xcframework"
+make_xcframework "libsmb2_$APPLE_OS.xcframework.zip" \
+  "$BUILD_DIR/device/libsmb2.framework" "$BUILD_DIR/simulator/libsmb2.framework"
 
-echo ""
-echo "Slices:"
-for bin in "$OUTPUT_DIR"/libsmb2.xcframework/*/libsmb2.framework/libsmb2; do
-  echo "  $(xcrun lipo -info "$bin")"
-done
-
-echo ""
-echo "  Zipping xcframework..."
-zip_xcframework "$OUTPUT_DIR" "libsmb2_$APPLE_OS.xcframework.zip"
-
-echo ""
-echo "=== Done ==="
-echo "Output: $OUTPUT_DIR/libsmb2_$APPLE_OS.xcframework.zip ($(du -h "$OUTPUT_DIR/libsmb2_$APPLE_OS.xcframework.zip" | cut -f1))"
-
-if [ "${KEEP_BUILD:-0}" != "1" ]; then rm -rf "$BUILD_DIR"; fi
+end_build "libsmb2_$APPLE_OS.xcframework.zip"

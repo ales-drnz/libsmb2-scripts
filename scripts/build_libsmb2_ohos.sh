@@ -40,8 +40,6 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/shared/_helpers.sh"
 source "$SCRIPT_DIR/shared/_versions.sh"
-OUTPUT_DIR="$LIBSMB2_SCRIPTS_ROOT/release_builds"
-BUILD_DIR="${BUILD_DIR:-$SCRIPT_DIR/build-ohos}"
 
 # ── The SDK ──────────────────────────────────────────────────────────────────
 
@@ -56,32 +54,16 @@ SYSROOT="$OHOS_SDK/native/sysroot"
   exit 1
 }
 
-for tool in perl make; do
-  command -v "$tool" >/dev/null || {
-    echo "error: $tool not found (OpenSSL's Configure needs it)." >&2
-    exit 1
-  }
-done
-
-# Configure reads the compiler, tools and flags from the environment: drop
-# any the caller exported, so libcrypto is built with the SDK's alone.
-unset CC CXX CPP AS LD AR RANLIB CROSS_COMPILE \
-  CFLAGS CXXFLAGS CPPFLAGS ASFLAGS LDFLAGS LDLIBS ARFLAGS
+need_tools "OpenSSL's Configure needs it" perl make
+clear_toolchain_env
 
 # ── Sources ──────────────────────────────────────────────────────────────────
 
-echo "=== libsmb2: preparing sources ==="
-rm -rf "$BUILD_DIR"
-mkdir -p "$BUILD_DIR"
-prepare_libsmb2_sources "$BUILD_DIR"
-prepare_openssl_sources "$BUILD_DIR"
-libsmb2_sources
-write_export_lists "$BUILD_DIR"
+begin_build ohos
 
 echo "=== libsmb2: building for OHOS ==="
 echo "    SDK:     $OHOS_SDK ($("$LLVM/clang" --version | head -1))"
 echo "    Sources: ${#SOURCES[@]} files"
-mkdir -p "$OUTPUT_DIR"
 
 # The clang target of each ABI.
 clang_target() {
@@ -108,8 +90,6 @@ build_abi() {
   local cc=("$LLVM/clang" "--target=$target" "--sysroot=$SYSROOT")
 
   local build="$BUILD_DIR/$abi"
-  rm -rf "$build"
-  echo ""
   # The target and sysroot go to Configure as options, which it adds to
   # every compile.
   CC="$LLVM/clang" AR="$LLVM/llvm-ar" RANLIB="$LLVM/llvm-ranlib" \
@@ -120,29 +100,12 @@ build_abi() {
   compile_objects "$build" "${cc[@]}" -- "${OPENSSL_INCLUDES[@]}"
 
   echo "  Linking $abi..."
-  # As on Linux: no SONAME (Flutter-OH bundles the file under the name the
-  # package gives it), -s, libcrypto.a after the objects, the version script
-  # keeping its symbols out of .dynsym. musl has pthreads in libc.so.
-  "${cc[@]}" -fuse-ld=lld -shared -s -o "$build/libsmb2.so" "$build"/*.o "$LIBCRYPTO" \
-    -Wl,--version-script="$BUILD_DIR/exports.ver" \
-    -Wl,--build-id=none \
-    -Wl,--gc-sections \
-    -Wl,-z,max-page-size=16384 \
-    -Wl,--pack-dyn-relocs=none \
-    "${LIBSMB2_ELF_LDFLAGS[@]}"
+  # 16 KB pages, and plain RELA relocations. musl has pthreads in libc.so.
+  link_elf "$build" "${cc[@]}" -- -fuse-ld=lld \
+    -Wl,-z,max-page-size=16384 -Wl,--pack-dyn-relocs=none
 
-  local output="$OUTPUT_DIR/libsmb2_ohos-${abi}.so"
-  cp "$build/libsmb2.so" "$output"
-  echo "  Output: $output ($(du -h "$output" | cut -f1))"
+  keep_library "$build/libsmb2.so" "libsmb2_ohos-${abi}.so"
 }
 
-IFS=',' read -ra ABIS_LIST <<< "${ABIS:-arm64-v8a,x86_64}"
-for abi in "${ABIS_LIST[@]}"; do
-  build_abi "$abi"
-done
-
-echo ""
-echo "=== Done ==="
-echo "Output: $OUTPUT_DIR/libsmb2_ohos-*.so"
-
-if [ "${KEEP_BUILD:-0}" != "1" ]; then rm -rf "$BUILD_DIR"; fi
+build_each build_abi "${ABIS:-arm64-v8a,x86_64}"
+end_build 'libsmb2_ohos-*.so'

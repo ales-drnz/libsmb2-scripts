@@ -36,36 +36,19 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/shared/_helpers.sh"
 source "$SCRIPT_DIR/shared/_versions.sh"
-OUTPUT_DIR="$LIBSMB2_SCRIPTS_ROOT/release_builds"
-BUILD_DIR="${BUILD_DIR:-$SCRIPT_DIR/build-tizen}"
 CLANG="${CLANG:-clang}"
 
-for tool in "$CLANG" ld.lld llvm-ar llvm-ranlib perl make python3; do
-  command -v "$tool" >/dev/null || {
-    echo "error: $tool not found (run in the tizen image of docker/Dockerfile)." >&2
-    exit 1
-  }
-done
-
-# Configure reads the compiler, tools and flags from the environment: drop
-# any the caller exported, so libcrypto is built with the flags below alone.
-unset CC CXX CPP AS LD AR RANLIB CROSS_COMPILE \
-  CFLAGS CXXFLAGS CPPFLAGS ASFLAGS LDFLAGS LDLIBS ARFLAGS
+need_tools "run in the tizen image of docker/Dockerfile" \
+  "$CLANG" ld.lld llvm-ar llvm-ranlib perl make python3
+clear_toolchain_env
 
 # ── Sources ──────────────────────────────────────────────────────────────────
 
-echo "=== libsmb2: preparing sources ==="
-rm -rf "$BUILD_DIR"
-mkdir -p "$BUILD_DIR"
-prepare_libsmb2_sources "$BUILD_DIR"
-prepare_openssl_sources "$BUILD_DIR"
-libsmb2_sources
-write_export_lists "$BUILD_DIR"
+begin_build tizen
 
 echo "=== libsmb2: building for Tizen ==="
 echo "    Compiler: $("$CLANG" --version | head -1)"
 echo "    Sources:  ${#SOURCES[@]} files"
-mkdir -p "$OUTPUT_DIR"
 
 # clang's target of each arch (the vendor finds the sysroot's GCC 9.2
 # directory) and the ABI of the TVs: ARMv7-A with NEON, softfp, Thumb-2.
@@ -95,7 +78,6 @@ build_arch() {
   local abi; read -ra abi <<< "$(abi_flags "$arch")"
 
   sysroot="$BUILD_DIR/sysroot-$arch"
-  echo ""
   echo "  Sysroot $arch..."
   python3 -I -B "$SCRIPT_DIR/tizen/tizen_sysroot.py" "$arch" "$sysroot" >/dev/null
   local cc=("$CLANG" "--target=$target" "--sysroot=$sysroot" "${abi[@]}")
@@ -108,7 +90,6 @@ build_arch() {
   fi
 
   local build="$BUILD_DIR/$arch"
-  rm -rf "$build"
   # The target, sysroot and ABI go to Configure as options, which it adds
   # to every compile.
   CC="$CLANG" AR=llvm-ar RANLIB=llvm-ranlib \
@@ -119,30 +100,13 @@ build_arch() {
   compile_objects "$build" "${cc[@]}" -- "${OPENSSL_INCLUDES[@]}"
 
   echo "  Linking $arch..."
-  # As on Linux: no SONAME, -s, libcrypto.a after the objects, the version
-  # script keeping its symbols out of .dynsym. RELR is off: lld would pack
-  # relative relocations for no glibc before 2.36.
-  "${cc[@]}" -fuse-ld=lld -shared -s -o "$build/libsmb2.so" "$build"/*.o "$LIBCRYPTO" \
-    -Wl,--version-script="$BUILD_DIR/exports.ver" \
-    -Wl,--build-id=none \
-    -Wl,--gc-sections \
-    -Wl,--hash-style=gnu \
-    -Wl,--pack-dyn-relocs=none \
-    "${LIBSMB2_ELF_LDFLAGS[@]}" \
-    -pthread
+  # RELR is off: lld would pack relative relocations for no glibc before
+  # 2.36.
+  link_elf "$build" "${cc[@]}" -- -fuse-ld=lld \
+    -Wl,--hash-style=gnu -Wl,--pack-dyn-relocs=none -pthread
 
-  local output="$OUTPUT_DIR/libsmb2_tizen-${arch}.so"
-  cp "$build/libsmb2.so" "$output"
-  echo "  Output: $output ($(du -h "$output" | cut -f1))"
+  keep_library "$build/libsmb2.so" "libsmb2_tizen-${arch}.so"
 }
 
-IFS=',' read -ra ARCH_LIST <<< "${ARCHS:-armv7l,x86_64}"
-for arch in "${ARCH_LIST[@]}"; do
-  build_arch "$arch"
-done
-
-echo ""
-echo "=== Done ==="
-echo "Output: $OUTPUT_DIR/libsmb2_tizen-*.so"
-
-if [ "${KEEP_BUILD:-0}" != "1" ]; then rm -rf "$BUILD_DIR"; fi
+build_each build_arch "${ARCHS:-armv7l,x86_64}"
+end_build 'libsmb2_tizen-*.so'

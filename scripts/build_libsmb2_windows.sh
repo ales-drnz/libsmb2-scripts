@@ -41,14 +41,8 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/shared/_helpers.sh"
 source "$SCRIPT_DIR/shared/_versions.sh"
-OUTPUT_DIR="$LIBSMB2_SCRIPTS_ROOT/release_builds"
-BUILD_DIR="${BUILD_DIR:-$SCRIPT_DIR/build-windows}"
 
-echo "=== libsmb2: preparing sources ==="
-rm -rf "$BUILD_DIR"
-mkdir -p "$BUILD_DIR"
-PATCH_PLATFORM=windows prepare_libsmb2_sources "$BUILD_DIR"
-prepare_openssl_sources "$BUILD_DIR"
+PATCH_PLATFORM=windows begin_build windows
 # The win64 scheme of the arm64 assembly puts its constants in .rodata, a
 # section COFF makes writable; OpenSSL's master puts them in .rdata
 # (openssl/openssl#33877), as this does to the pinned release.
@@ -58,8 +52,6 @@ grep -q '/win64/.*\.rdata,\\"dr\\"' "$xlate" || {
   echo "error: $xlate: the win64 constants are not in .rdata" >&2
   exit 1
 }
-libsmb2_sources
-write_export_lists "$BUILD_DIR"
 
 cc_for_arch() {
   case "$1" in
@@ -79,8 +71,6 @@ build_arch() {
   }
 
   local build="$BUILD_DIR/$arch" openssl_target
-  rm -rf "$build"
-  echo ""
   # OpenSSL's Configure target: mingw64 on x86_64; on arm64, where the
   # pinned OpenSSL has no mingw target, the one in openssl-mingw-arm64.conf.
   # no-winstore drops the Windows certificate store loader, and with it the
@@ -112,22 +102,11 @@ build_arch() {
     -luser32 \
     -ladvapi32
 
-  local output="$OUTPUT_DIR/libsmb2_windows-${arch}.dll"
-  cp "$build/libsmb2.dll" "$output"
-  echo "  Output: $output ($(du -h "$output" | cut -f1))"
+  keep_library "$build/libsmb2.dll" "libsmb2_windows-${arch}.dll"
 }
 
 echo "=== libsmb2: building for Windows ==="
 echo "    Sources: ${#SOURCES[@]} files"
-mkdir -p "$OUTPUT_DIR"
 
-IFS=',' read -ra ARCH_LIST <<< "${ARCHS:-x86_64,arm64}"
-for arch in "${ARCH_LIST[@]}"; do
-  build_arch "$arch"
-done
-
-echo ""
-echo "=== Done ==="
-echo "Output: $OUTPUT_DIR/libsmb2_windows-*.dll"
-
-if [ "${KEEP_BUILD:-0}" != "1" ]; then rm -rf "$BUILD_DIR"; fi
+build_each build_arch "${ARCHS:-x86_64,arm64}"
+end_build 'libsmb2_windows-*.dll'

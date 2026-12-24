@@ -62,7 +62,7 @@ jobs:
         run: |
           shellcheck --version
           shellcheck --shell=bash --severity=warning -x -P scripts \
-            build scripts/*.sh scripts/shared/*.sh .github/scripts/*.sh
+            build scripts/*.sh scripts/*/*.sh .github/scripts/*.sh
       # Every patch applies to the pinned tree in either order, a second run
       # changes nothing, and the files they touch compile with warnings on.
       - name: Patch set

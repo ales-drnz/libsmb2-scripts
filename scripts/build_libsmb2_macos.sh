@@ -35,24 +35,15 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/shared/_helpers.sh"
 source "$SCRIPT_DIR/shared/_versions.sh"
-OUTPUT_DIR="$LIBSMB2_SCRIPTS_ROOT/release_builds"
-BUILD_DIR="${BUILD_DIR:-$SCRIPT_DIR/build-macos}"
 DEPLOYMENT_TARGET="${DEPLOYMENT_TARGET:-10.15}"
 
-echo "=== libsmb2: preparing sources ==="
-rm -rf "$BUILD_DIR"
-mkdir -p "$BUILD_DIR"
-prepare_libsmb2_sources "$BUILD_DIR"
-prepare_openssl_sources "$BUILD_DIR"
-libsmb2_sources
-write_export_lists "$BUILD_DIR"
+begin_build macos
 
 echo "=== libsmb2: building libsmb2.xcframework for macOS ==="
 echo "    Sources: ${#SOURCES[@]} files"
 
 build_arch() {
   local arch="$1" dir="$BUILD_DIR/$1"
-  rm -rf "$dir"
   # libcrypto with the same compiler and minimum macOS; the target adds
   # -arch.
   CC="xcrun clang" build_libcrypto "$BUILD_DIR/openssl-$arch" "darwin64-$arch" \
@@ -63,19 +54,7 @@ build_arch() {
     "${OPENSSL_INCLUDES[@]}"
 
   echo "  Linking $arch..."
-  # libcrypto.a comes after the objects, so only what they use is linked;
-  # the exported symbols list keeps its symbols private.
-  # Flutter writes the library's absolute path into its header for
-  # `flutter test`: headerpad_max_install_names leaves room for any path.
-  xcrun clang -arch "$arch" -mmacosx-version-min="$DEPLOYMENT_TARGET" \
-    -dynamiclib \
-    -install_name "@rpath/libsmb2.framework/libsmb2" \
-    -compatibility_version 1 -current_version 1 \
-    -Wl,-exported_symbols_list,"$BUILD_DIR/exports.txt" \
-    -Wl,-x \
-    -Wl,-dead_strip \
-    -Wl,-headerpad_max_install_names \
-    -o "$dir/libsmb2" "$dir"/*.o "$LIBCRYPTO"
+  link_dylib "$dir" -arch "$arch" -mmacosx-version-min="$DEPLOYMENT_TARGET"
 }
 
 build_arch arm64
@@ -90,43 +69,12 @@ echo "  Lipo arm64 + x86_64..."
 xcrun lipo -create "$BUILD_DIR/arm64/libsmb2" "$BUILD_DIR/x86_64/libsmb2" \
   -output "$FW/Versions/A/libsmb2"
 
-cat > "$FW/Versions/A/Resources/Info.plist" <<PLIST
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-  <key>CFBundleDevelopmentRegion</key><string>en</string>
-  <key>CFBundleExecutable</key><string>libsmb2</string>
-  <key>CFBundleIdentifier</key><string>com.ales-drnz.libsmb2</string>
-  <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
-  <key>CFBundleName</key><string>libsmb2</string>
-  <key>CFBundlePackageType</key><string>FMWK</string>
-  <key>CFBundleShortVersionString</key><string>${LIBSMB2_BUNDLE_VERSION}</string>
-  <key>CFBundleVersion</key><string>${LIBSMB2_BUNDLE_VERSION}</string>
-  <key>LSMinimumSystemVersion</key><string>${DEPLOYMENT_TARGET}</string>
-</dict>
-</plist>
-PLIST
+framework_plist "$FW/Versions/A/Resources/Info.plist" \
+  "<key>LSMinimumSystemVersion</key><string>${DEPLOYMENT_TARGET}</string>"
 
 (cd "$FW/Versions" && ln -sfh A Current)
 (cd "$FW" && ln -sfh Versions/Current/libsmb2 libsmb2 && ln -sfh Versions/Current/Resources Resources)
 
-echo ""
-echo "  Creating xcframework..."
-mkdir -p "$OUTPUT_DIR"
-rm -rf "$OUTPUT_DIR/libsmb2.xcframework"
-xcodebuild -create-xcframework -framework "$FW" -output "$OUTPUT_DIR/libsmb2.xcframework"
+make_xcframework libsmb2_macos.xcframework.zip "$FW"
 
-echo ""
-echo "Slice:"
-xcrun lipo -info "$OUTPUT_DIR"/libsmb2.xcframework/*/libsmb2.framework/Versions/A/libsmb2
-
-echo ""
-echo "  Zipping xcframework..."
-zip_xcframework "$OUTPUT_DIR" libsmb2_macos.xcframework.zip
-
-echo ""
-echo "=== Done ==="
-echo "Output: $OUTPUT_DIR/libsmb2_macos.xcframework.zip ($(du -h "$OUTPUT_DIR/libsmb2_macos.xcframework.zip" | cut -f1))"
-
-if [ "${KEEP_BUILD:-0}" != "1" ]; then rm -rf "$BUILD_DIR"; fi
+end_build libsmb2_macos.xcframework.zip

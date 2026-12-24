@@ -35,16 +35,8 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/shared/_helpers.sh"
 source "$SCRIPT_DIR/shared/_versions.sh"
-OUTPUT_DIR="$LIBSMB2_SCRIPTS_ROOT/release_builds"
-BUILD_DIR="${BUILD_DIR:-$SCRIPT_DIR/build-linux}"
 
-echo "=== libsmb2: preparing sources ==="
-rm -rf "$BUILD_DIR"
-mkdir -p "$BUILD_DIR"
-prepare_libsmb2_sources "$BUILD_DIR"
-prepare_openssl_sources "$BUILD_DIR"
-libsmb2_sources
-write_export_lists "$BUILD_DIR"
+begin_build linux
 
 cc_for_arch() {
   case "$1" in
@@ -79,8 +71,6 @@ build_arch() {
 
   local build="$BUILD_DIR/$arch" prefix
   prefix="$(tool_prefix "$arch")"
-  rm -rf "$build"
-  echo ""
   CC="$cc" AR="${prefix}ar" RANLIB="${prefix}ranlib" \
     build_libcrypto "$BUILD_DIR/openssl-$arch" "$(openssl_target "$arch")"
 
@@ -88,34 +78,13 @@ build_arch() {
   compile_objects "$build" "$cc" -- "${OPENSSL_INCLUDES[@]}"
 
   echo "  Linking $arch..."
-  # No SONAME: consumers rename the file when they bundle it, and the
-  # loader then knows it by that name. -s drops the static symbol table;
-  # the exported API lives in .dynsym, which stays.
-  # libcrypto.a comes after the objects, so only what they use is linked;
-  # the version script keeps its symbols out of .dynsym.
-  "$cc" -shared -s -o "$build/libsmb2.so" "$build"/*.o "$LIBCRYPTO" \
-    -Wl,--version-script="$BUILD_DIR/exports.ver" \
-    -Wl,--build-id=none \
-    -Wl,--gc-sections \
-    "${LIBSMB2_ELF_LDFLAGS[@]}" \
-    -pthread
+  link_elf "$build" "$cc" -- -pthread
 
-  local output="$OUTPUT_DIR/libsmb2_linux-${arch}.so"
-  cp "$build/libsmb2.so" "$output"
-  echo "  Output: $output ($(du -h "$output" | cut -f1))"
+  keep_library "$build/libsmb2.so" "libsmb2_linux-${arch}.so"
 }
 
 echo "=== libsmb2: building for Linux ==="
 echo "    Sources: ${#SOURCES[@]} files"
-mkdir -p "$OUTPUT_DIR"
 
-IFS=',' read -ra ARCH_LIST <<< "${ARCHS:-x86_64,aarch64}"
-for arch in "${ARCH_LIST[@]}"; do
-  build_arch "$arch"
-done
-
-echo ""
-echo "=== Done ==="
-echo "Output: $OUTPUT_DIR/libsmb2_linux-*.so"
-
-if [ "${KEEP_BUILD:-0}" != "1" ]; then rm -rf "$BUILD_DIR"; fi
+build_each build_arch "${ARCHS:-x86_64,aarch64}"
+end_build 'libsmb2_linux-*.so'
