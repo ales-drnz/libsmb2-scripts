@@ -5,6 +5,7 @@
 
 **Fixed**
 - On Windows, a large upload no longer loses its connection when the server is slow to take the data.
+- `smb2_service()` returns while a fast server keeps the socket full, so other calls no longer wait for every read in flight.
 
 ## [0.7.5] - 24-12-2026
 
