@@ -70,6 +70,21 @@ static void *sym(const char *name)
 #define DECLARE(f) static __typeof__(smb2_##f) *p_##f;
 FUNCTIONS(DECLARE)
 
+/* smb2_read_file(), and the size of the file in *size. The last parameter is
+ * a smb2_file_identity from r26 on, the size alone before: the release is
+ * told by the function that came with it. */
+static int read_file(struct smb2_context *c, const char *path, uint64_t offset, uint8_t *buf,
+                     uint32_t count, uint64_t *size)
+{
+        struct smb2_file_identity id;
+        int rc;
+        memset(&id, 0, sizeof id);
+        rc = p_read_file(c, path, offset, buf, count, &id);
+        if (sym("smb2_fh_identity")) *size = id.end_of_file;
+        else memcpy(size, &id, sizeof *size);
+        return rc;
+}
+
 /* ── exports ──────────────────────────────────────────────────────────────── */
 
 static int exports(const char *names)
@@ -258,12 +273,12 @@ static void files(void)
         rc = p_write_file(smb2, DIR "/whole.bin", SMB2_WRITE_FILE_EXCLUSIVE | SMB2_WRITE_FILE_WHOLE, 0, want, 4096, &size);
         say("write_file whole", rc);
         size = 0;
-        n = p_read_file(smb2, DIR "/small.bin", 0, got, 65536, &size);
+        n = read_file(smb2, DIR "/small.bin", 0, got, 65536, &size);
         printf("S\t%s\tread_file\t%d, size %" PRIu64 ", sum %08x\n", mode, n, size, sum_of(got, n));
-        n = p_read_file(smb2, DIR "/small.bin", 4990, got, 100, &size);
+        n = read_file(smb2, DIR "/small.bin", 4990, got, 100, &size);
         printf("S\t%s\tread_file across the end\t%d, sum %08x\n", mode, n, sum_of(got, n));
-        say("read_file past the end", p_read_file(smb2, DIR "/small.bin", 9000, got, 100, &size));
-        say("read_file missing", p_read_file(smb2, DIR "/none", 0, got, 100, &size));
+        say("read_file past the end", read_file(smb2, DIR "/small.bin", 9000, got, 100, &size));
+        say("read_file missing", read_file(smb2, DIR "/none", 0, got, 100, &size));
         fh = NULL;
         n = p_open_read(smb2, DIR "/small.bin", 0, 0, got, 1000, &fh, &size);
         printf("S\t%s\topen_read\t%d, size %" PRIu64 ", sum %08x, %s\n", mode, n, size, sum_of(got, n), fh ? "open" : "no handle");
@@ -507,7 +522,7 @@ static int hostile(char **a)
         case 'u': p_unlink(smb2, "dir/gone.bin"); break; /* it is not there */
         case 'U': fails("unlink", p_unlink(smb2, "dir/here.bin")); break;
         case 'R':
-                for (i = 0; i < 6; i++) bytes("read_file", p_read_file(smb2, file, offs[i], buf, rooms[i], &size), rooms[i]);
+                for (i = 0; i < 6; i++) bytes("read_file", read_file(smb2, file, offs[i], buf, rooms[i], &size), rooms[i]);
                 break;
         case 'L': bytes("read_file on the link", p_read_file(smb2, link, 0, buf, 64, NULL), 64); break;
         case 'W':
