@@ -3,6 +3,9 @@
 **Added**
 - `smb2_fh_identity()` tells which file an open handle is on: its id on the server's disk, its times and its size, all from the reply to the open.
 
+**Fixed**
+- On Windows, a large upload no longer loses its connection when the server is slow to take the data.
+
 ## [0.7.5] - 24-12-2026
 
 **Added**

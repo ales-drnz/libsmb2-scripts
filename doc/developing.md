@@ -25,6 +25,7 @@ They all edit through `patches/_patchlib.py`. A patch writes nothing unless ever
 | `patch_ksmbd_error_signature.py` | accepts the signature ksmbd puts on a READ or TREE_CONNECT error over the wrong bytes once it verifies over those bytes, so the status reaches the caller; nothing is accepted unsigned |
 | `patch_late_create.py` | a file or directory opened by a reply that comes after the timeout is closed, where its handle stayed open until the connection closed |
 | `patch_no_sigpipe.py` | sending to a server that has closed the connection fails with `EPIPE` instead of raising `SIGPIPE` |
+| `patch_windows_full_socket.py` | on Windows, a write to a socket whose buffer is full waits instead of failing the connection |
 | `patch_open_share_delete.py` | adds `smb2_open2()`, whose `SMB2_OPEN_SHARE_DELETE` lets one open share delete, for the temporary files `dart_smb2` writes and renames into place: a handle the server keeps for a connection that died no longer blocks their rename or removal |
 | `patch_opendir_compound.py` | sends the CREATE of `opendir` with two QUERY_DIRECTORY and the CLOSE in one compound, so a small directory lists in one round trip instead of four |
 | `patch_previous_session.py` | adds `smb2_set_previous_session_id()`, with which a new connection closes the session of the one that dropped, and the files it left open on the server |
