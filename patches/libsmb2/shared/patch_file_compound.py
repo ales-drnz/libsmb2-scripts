@@ -46,6 +46,9 @@ sealed as any other.
 The buffer is the caller's until the callback runs: the READ writes into it
 and the WRITE sends from it.
 
+smb2_open_read() asks for the identity of the file too, with the functions
+of patch_file_identity.py.
+
 Touches:
   include/smb2/libsmb2.h  — SMB2_WRITE_FILE_*, the cb_data structs, declarations
   lib/libsmb2.c           — the compounds, and the handle of smb2_open_read()
@@ -266,6 +269,7 @@ p.replace(
     "        uint32_t sent;\n"
     "        uint32_t done;\n"
     "        uint64_t create_eof;\n"
+    "        struct smb2_file_identity identity;\n"
     "        int have_close_eof;\n"
     "        uint64_t close_eof;\n"
     "        int is_write;\n"
@@ -300,6 +304,7 @@ p.replace(
     "        memcpy(fh->file_id, fc->file_id, SMB2_FD_SIZE);\n"
     "        fh->has_open_tree_id = 1;\n"
     "        fh->open_tree_id = fc->tree_id;\n"
+    "        fh->identity = fc->identity;\n"
     "        fh->end_of_file = (int64_t)fc->create_eof;\n"
     "        fh->offset = (int64_t)(fc->ord.offset + fc->done);\n"
     "        smb2_track_fh(smb2, fh);\n"
@@ -428,6 +433,7 @@ p.replace(
     "                fc->status = status;\n"
     "        } else if (rep != NULL) {\n"
     "                fc->create_eof = rep->end_of_file;\n"
+    "                identity_from_create_reply(&fc->identity, rep);\n"
     "                fc->opened = 1;\n"
     "                memcpy(fc->file_id, rep->file_id, SMB2_FD_SIZE);\n"
     "        }\n"
@@ -648,7 +654,12 @@ p.replace(
     "                }\n"
     "        }\n"
     "\n"
-    "        pdu = smb2_cmd_create_async(smb2, &cr_req, file_compound_create_cb, fc);\n"
+    "        /* the handle of smb2_open_read() has an identity (smb2_fh_identity()) */\n"
+    "        pdu = keep_open ?\n"
+    "                create_with_identity_async(smb2, &cr_req,\n"
+    "                                           file_compound_create_cb, fc) :\n"
+    "                smb2_cmd_create_async(smb2, &cr_req,\n"
+    "                                      file_compound_create_cb, fc);\n"
     "        if (pdu == NULL) {\n"
     "                smb2_set_error(smb2, \"Failed to create create command\");\n"
     "                free(fc->whole);\n"

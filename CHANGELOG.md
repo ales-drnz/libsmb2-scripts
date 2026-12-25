@@ -1,3 +1,8 @@
+## [0.7.6] - 25-12-2026
+
+**Added**
+- `smb2_fh_identity()` tells which file an open handle is on: its id on the server's disk, its times and its size, all from the reply to the open.
+
 ## [0.7.5] - 24-12-2026
 
 **Added**

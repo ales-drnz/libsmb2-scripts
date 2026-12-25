@@ -19,6 +19,8 @@
  *   wf <dir>              write_file and its flags, read back
  *   err <dir>             what read_file, write_file and open_read refuse
  *   or <file>             one open_read of 1000 bytes, then a close
+ *   id <dir>              the identity of a handle, and that of a file put in
+ *                         the place of another
  *   time_rf <n> <file>    n read_file, then n open + pread + close
  *   time_ls <n> <dir>     n listings
  *   time_wr <MiB> <file>  pwrite of MiB MiB in max_write requests: CPU, faults
@@ -320,6 +322,69 @@ static void usage_report(const char *what, int n, double t0, struct rusage *r0)
                r1.ru_minflt - r0->ru_minflt);
 }
 
+/* What smb2_fh_identity() says of a handle opened with each call. */
+static struct smb2_file_identity id_of(const char *path, int how)
+{
+        struct smb2_file_identity id;
+        struct smb2fh *fh = NULL;
+        uint8_t b[8];
+
+        memset(&id, 0, sizeof id);
+        if (how == 0) fh = smb2_open(smb2, path, O_RDONLY);
+        if (how == 1) fh = smb2_open2(smb2, path, O_WRONLY, SMB2_OPEN_SHARE_DELETE);
+        if (how == 2) smb2_open_read(smb2, path, 0, 0, b, sizeof b, &fh, NULL);
+        if (fh == NULL) {
+                FAIL("id %s, open %d: %s", path, how, smb2_get_error(smb2));
+                return id;
+        }
+        smb2_fh_identity(fh, &id);
+        smb2_close(smb2, fh);
+        return id;
+}
+
+static int cmd_id(const char *dir)
+{
+        struct smb2_file_identity first, id;
+        char a[512], b[512];
+        uint8_t data[3000];
+        int how;
+
+        snprintf(a, sizeof a, "%s/a", dir);
+        snprintf(b, sizeof b, "%s/b", dir);
+        smb2_unlink(smb2, a);
+        smb2_unlink(smb2, b);
+        fill(data, sizeof data, 1);
+        if (smb2_write_file(smb2, a, SMB2_WRITE_FILE_TRUNCATE, 0, data, 1000, NULL) != 1000 ||
+            smb2_write_file(smb2, b, SMB2_WRITE_FILE_TRUNCATE, 0, data, 1000, NULL) != 1000) {
+                FAIL("id: write: %s", smb2_get_error(smb2));
+                return 1;
+        }
+        first = id_of(a, 0);
+        printf("disk id %016" PRIx64 " volume %016" PRIx64 " created %" PRIu64 " written %"
+               PRIu64 " size %" PRIu64 "\n", first.disk_id, first.volume_id,
+               first.creation_time, first.last_write_time, first.end_of_file);
+        if (first.disk_id == 0) FAIL("id: the server gave none");
+        if (first.end_of_file != 1000) FAIL("id: size %" PRIu64, first.end_of_file);
+        if (first.last_write_time == 0) FAIL("id: no time");
+        for (how = 1; how < 3; how++) {
+                id = id_of(a, how);
+                if (id.disk_id != first.disk_id || id.volume_id != first.volume_id)
+                        FAIL("id: open %d gives another one", how);
+        }
+        /* grown: the same file */
+        smb2_write_file(smb2, a, 0, 1000, data, 2000, NULL);
+        id = id_of(a, 2);
+        if (id.disk_id != first.disk_id || id.end_of_file != 3000)
+                FAIL("id: a file that grew is another one");
+        /* replaced: another one, while the old file is still there */
+        if (smb2_rename2(smb2, b, a, SMB2_RENAME_REPLACE_IF_EXISTS) < 0)
+                FAIL("id: rename: %s", smb2_get_error(smb2));
+        id = id_of(a, 0);
+        if (id.disk_id == first.disk_id) FAIL("id: a replaced file is the same one");
+        smb2_unlink(smb2, a);
+        return failures != 0;
+}
+
 int main(int argc, char **argv)
 {
         const char *cmd;
@@ -343,6 +408,7 @@ int main(int argc, char **argv)
         else if (!strcmp(cmd, "rf") && argc > 7) rc = cmd_rf(argv[7]);
         else if (!strcmp(cmd, "wf") && argc > 7) rc = cmd_wf(argv[7]);
         else if (!strcmp(cmd, "err") && argc > 7) rc = cmd_err(argv[7]);
+        else if (!strcmp(cmd, "id") && argc > 7) rc = cmd_id(argv[7]);
         else if (!strcmp(cmd, "or") && argc > 7) {
                 uint8_t b[1000];
                 struct smb2fh *fh = NULL;

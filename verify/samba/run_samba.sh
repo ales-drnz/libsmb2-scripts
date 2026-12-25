@@ -115,7 +115,7 @@ got = sorted(open(sys.argv[2], encoding='utf-8').read().splitlines())
 sys.exit(0 if want == got else 1)
 EOF
     done
-    for c in "rf rf" "wf wf" "err rf"; do
+    for c in "rf rf" "wf wf" "err rf" "id wf"; do
       # shellcheck disable=SC2086
       "${run[@]}" $c > "$OUT/out.txt" 2>&1 || { echo "FAIL $tag $c"; cat "$OUT/out.txt"; fail=1; }
     done

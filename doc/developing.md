@@ -20,6 +20,7 @@ They all edit through `patches/_patchlib.py`. A patch writes nothing unless ever
 | `patch_closed_socket_events.py` | the `change_events` callback is no longer called for a socket that is closed |
 | `patch_connect_addresses.py` | a connect tries every address of the server, closes the sockets it leaves, and can be made again on the same context after it failed, which wrote past the end of an array |
 | `patch_file_compound.py` | adds `smb2_read_file()` and `smb2_write_file()`, which read or write a small file in one round trip: CREATE, READ or WRITE, and CLOSE in one compound; with `SMB2_WRITE_FILE_WHOLE` a new file is there whole or not at all |
+| `patch_file_identity.py` | adds `smb2_fh_identity()`, which tells the file an open handle is on: the id it has on the server's disk, which every open now asks for in its own request, and the times and size of the reply. After a reconnect `dart_smb2` knows by it whether the path still leads to the same file |
 | `patch_guest_after_password.py` | refuses a logon with a password that the server makes guest or null, as Windows does |
 | `patch_ksmbd_error_signature.py` | accepts the signature ksmbd puts on a READ or TREE_CONNECT error over the wrong bytes once it verifies over those bytes, so the status reaches the caller; nothing is accepted unsigned |
 | `patch_late_create.py` | a file or directory opened by a reply that comes after the timeout is closed, where its handle stayed open until the connection closed |
@@ -30,7 +31,7 @@ They all edit through `patches/_patchlib.py`. A patch writes nothing unless ever
 | `patch_remove_disposition.py` | removes a file with FileDispositionInformation, as Windows does, so that `unlink` fails on a directory with ksmbd too |
 | `patch_rename_replace.py` | adds `smb2_rename2()`, whose `SMB2_RENAME_REPLACE_IF_EXISTS` replaces an existing file in one step, behind `dart_smb2`'s `rename(..., overwrite: true)` |
 | `patch_reply_output.py` | `stat`, `fstat`, `statvfs` and `readlink` free the output of a reply that is an error to them, which a server could make them leak every time |
-| `patch_scripts_release.py` | adds `smb2_scripts_release()`, which returns the release the library was built as (`LIBSMB2_RELEASE`, e.g. `"r25"`), so `dart_smb2` refuses a libsmb2 of another release or of upstream |
+| `patch_scripts_release.py` | adds `smb2_scripts_release()`, which returns the release the library was built as (`LIBSMB2_RELEASE`, e.g. `"r26"`), so `dart_smb2` refuses a libsmb2 of another release or of upstream |
 | `patch_seal_gcm_no_copy.py` | seals a request with AES-GCM straight from its buffers, without zeroing and copying it first, and frees the sealed copy once it is sent |
 | `patch_session_setup_signed.py` | requires a signed final session setup reply on SMB 3.1.1 for a session that is not guest or null, and compares signatures in constant time |
 | `patch_session_signature_failure.py` | the connection is closed when the signature of the session cannot be computed |

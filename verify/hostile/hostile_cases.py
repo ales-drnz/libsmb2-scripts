@@ -612,6 +612,20 @@ C('create_ctx_name_past_end', 'oc', CREATE, cr(152, 32, cctx(n_off=0xfff0, n_len
   group=K, desc='context NameOffset/Length out of range')
 C('create_ctx_data_past_end', 'oc', CREATE, cr(152, 32, cctx(d_off=0xfff0, d_len=0xfffffff0)),
   group=K, desc='context DataOffset/Length out of range')
+QFID = struct.pack('<QQ', 0x1122334455667788, 0x99aabbcc) + b'\0' * 16
+for nm, extra, desc in (
+        ('valid', cctx(b'QFid', QFID), 'a well-formed QFid context (control)'),
+        ('second', cctx(b'MxAc', nxt=32) + cctx(b'QFid', QFID), 'QFid after another context'),
+        ('data_short', cctx(b'QFid', b'\0' * 8), 'QFid with 8 bytes of data for 32'),
+        ('data_len_long', cctx(b'QFid', b'\0' * 8, d_len=0xffffffff),
+         'QFid whose DataLength is 0xFFFFFFFF, 8 bytes present'),
+        ('data_past_end', cctx(b'QFid', QFID, d_off=0xfff0), 'QFid whose DataOffset is past the end'),
+        ('data_at_end', cctx(b'QFid', QFID, d_off=41), 'QFid whose data ends one byte late'),
+        ('name_at_end', cctx(b'QFid', n_off=29), 'context whose name ends one byte late'),
+        ('next_small', cctx(b'MxAc', nxt=1) + cctx(b'QFid', QFID), 'context Next 1, inside its own header'),
+        ('next_end', cctx(b'MxAc', nxt=32), 'context Next exactly at the end'),
+        ('next_near_end', cctx(b'MxAc', nxt=24), 'context Next 8 bytes before the end')):
+    C('create_qfid_' + nm, 'ocP', CREATE, cr(152, len(extra), extra), group=K, desc=desc)
 C('create_ctx_on_stat_compound', 's', CREATE, cr(152, 5000, cctx()), group=K,
   desc='CreateContextsLength past the element inside a compound reply')
 for t, nm in ((0, '0'), (1, '1'), (0xffffffffffffffff, 'ffff'), (0x8000000000000000, '8000')):

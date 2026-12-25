@@ -438,6 +438,16 @@ create_ctx_next_backwards	accepted
 create_ctx_next_past_end	accepted
 create_ctx_name_past_end	accepted
 create_ctx_data_past_end	accepted
+create_qfid_valid	accepted
+create_qfid_second	accepted
+create_qfid_data_short	accepted
+create_qfid_data_len_long	accepted
+create_qfid_data_past_end	accepted
+create_qfid_data_at_end	accepted
+create_qfid_name_at_end	accepted
+create_qfid_next_small	accepted
+create_qfid_next_end	accepted
+create_qfid_next_near_end	accepted
 create_ctx_on_stat_compound	clean-error
 create_times_0	accepted
 create_times_1	accepted
