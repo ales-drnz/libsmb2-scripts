@@ -9,10 +9,11 @@ it as fast as it is read, with several large reads in flight, never lets it
 become so: smb2_service() did not return before the last of them, and the
 event loop around it saw neither its other descriptors nor its timers. It now
 returns between two replies once it has read 1 MiB; what is left makes the
-next poll() return at once.
+next poll() return at once. Not when the server has closed the connection:
+what it left is read to the end.
 
 Touches:
-  lib/socket.c  — smb2_read_from_socket()
+  lib/socket.c  — smb2_read_from_socket(), smb2_service_fd()
 
 The script is BSD-3-Clause; the code it adds to libsmb2 is distributed
 under libsmb2's LGPL-2.1-or-later.
@@ -31,10 +32,8 @@ p.replace(
     "smb2_read_from_socket(struct smb2_context *smb2)\n"
     "{\n"
     "        int count;\n",
-    "smb2_read_from_socket(struct smb2_context *smb2)\n"
+    "smb2_read_from_socket(struct smb2_context *smb2, size_t most)\n"
     "{\n"
-    "/* How much one call reads before it lets the event loop have its turn. */\n"
-    "#define SMB2_READ_TURN (1024 * 1024)\n"
     "        size_t turn = 0;\n"
     "        int count;\n",
 )
@@ -56,10 +55,37 @@ p.replace(
     "                }\n"
     "                /* Between two PDUs: the rest is still in the socket. */\n"
     "                turn += smb2->spl;\n"
-    "                if (turn >= SMB2_READ_TURN && smb2->in.num_done == 0 &&\n"
+    "                if (most > 0 && turn >= most && smb2->in.num_done == 0 &&\n"
     "                    SMB2_VALID_SOCKET(smb2->fd)) {\n"
     "                        return 0;\n"
     "                }\n",
+)
+# RDMA: no poll() tells of what is left there.
+p.replace(
+    "lib/socket.c",
+    "                        goto out;\n"
+    "                }\n"
+    "                if (smb2_read_from_socket(smb2) != 0) {\n",
+    "                        goto out;\n"
+    "                }\n"
+    "                if (smb2_read_from_socket(smb2, 0) != 0) {\n",
+)
+# The server has closed: all that is left is read now, or lost.
+p.replace(
+    "lib/socket.c",
+    "                if (revents & POLLIN && SMB2_VALID_SOCKET(smb2->fd)) {\n"
+    "                        if (smb2_read_from_socket(smb2) != 0) {\n",
+    "                if (revents & POLLIN && SMB2_VALID_SOCKET(smb2->fd)) {\n"
+    "                        if (smb2_read_from_socket(smb2, 0) != 0) {\n",
+)
+p.replace(
+    "lib/socket.c",
+    "        if (revents & POLLIN) {\n"
+    "                if (smb2_read_from_socket(smb2) != 0) {\n",
+    "        if (revents & POLLIN) {\n"
+    "/* How much one call reads before it lets the event loop have its turn. */\n"
+    "#define SMB2_READ_TURN (1024 * 1024)\n"
+    "                if (smb2_read_from_socket(smb2, SMB2_READ_TURN) != 0) {\n",
 )
 
 p.done("Patched socket.c: smb2_service() returns while the replies keep coming")
