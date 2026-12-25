@@ -31,12 +31,16 @@
  *   K readlink, interrupted, then an echo once its reply has come
  *   Z a read the server never answers, with echoes that it does; aborts
  *     when it has not timed out within 6 timeouts
+ *   T two reads whose replies have come when poll() tells that the server
+ *     has closed (POLLIN with POLLHUP); aborts when they are not given
+ *   G as T, with a connection reset (POLLIN with POLLERR)
  * Exit code 0 whenever the library returned (errors are printed);
  * sanitizer reports abort the process.
  */
 #define _GNU_SOURCE
 #include <fcntl.h>
 #include <inttypes.h>
+#include <poll.h>
 #include <pthread.h>
 #include <signal.h>
 #include <stdint.h>
@@ -54,6 +58,38 @@
 static const char *host, *share, *dir;
 static int timeout_s = 3;
 static int version = 0;
+
+static void arrived_cb(struct smb2_context *smb2, int status, void *data, void *priv)
+{
+        (void)smb2; (void)data;
+        if (status > 0) ++*(int *)priv;
+}
+
+/* Two reads sent, their replies in the socket, and one smb2_service() with
+ * [revents], as poll() has it when the connection ends behind the replies. */
+static int arrived(struct smb2_context *smb2, struct smb2fh *fh, int revents)
+{
+        uint8_t buf[2][4096];
+        struct pollfd pfd;
+        int got = 0, i, rc;
+        for (i = 0; i < 2; i++) {
+                rc = smb2_pread_async(smb2, fh, buf[i], sizeof buf[i], i * 4096, arrived_cb, &got);
+                if (rc < 0) return rc;
+        }
+        while (smb2_which_events(smb2) & POLLOUT) {
+                pfd.fd = smb2_get_fd(smb2);
+                pfd.events = POLLOUT;
+                if (poll(&pfd, 1, 1000) <= 0 || smb2_service(smb2, POLLOUT) < 0) return -1;
+        }
+        usleep(500000);
+        smb2_service(smb2, revents);
+        if (got != 2) {
+                printf("  %d of 2 replies that had come were given\n", got);
+                fflush(stdout);
+                abort();
+        }
+        return 0;
+}
 
 static struct smb2_context *ctx_new(void)
 {
@@ -416,8 +452,10 @@ int main(int argc, char **argv)
                         for (i = 0; i < 6; i++) {
                                 /* exact-size heap buffer: ASan sees any byte past it */
                                 uint8_t *buf = malloc(sizes[i]);
-                                uint64_t size = 0;
-                                rc = smb2_read_file(smb2, path, offs[i], buf, sizes[i], &size);
+                                struct smb2_file_identity id = {0};
+                                uint64_t size;
+                                rc = smb2_read_file(smb2, path, offs[i], buf, sizes[i], &id);
+                                size = id.end_of_file;
                                 printf("  read_file(%u@%" PRIu64 ") rc=%d size=%" PRIu64 " %s%s\n",
                                        sizes[i], offs[i], rc, size,
                                        rc < 0 ? smb2_get_error(smb2) : "",
@@ -553,6 +591,12 @@ int main(int argc, char **argv)
                         }
                         R("answer_z", got);
                         break; }
+                case 'T':
+                case 'G':
+                        if (!fh) break;
+                        rc = arrived(smb2, fh, POLLIN | (*p == 'T' ? POLLHUP : POLLERR));
+                        R("arrived", rc);
+                        break;
                 case 'K': {
                         pthread_t th;
                         char buf[256];

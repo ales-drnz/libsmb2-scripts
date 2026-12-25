@@ -9,8 +9,8 @@ it as fast as it is read, with several large reads in flight, never lets it
 become so: smb2_service() did not return before the last of them, and the
 event loop around it saw neither its other descriptors nor its timers. It now
 returns between two replies once it has read 1 MiB; what is left makes the
-next poll() return at once. Not when the server has closed the connection:
-what it left is read to the end.
+next poll() return at once. Not when the connection has ended, closed or
+reset: what it left is read to the end.
 
 Touches:
   lib/socket.c  — smb2_read_from_socket(), smb2_service_fd()
@@ -77,6 +77,20 @@ p.replace(
     "                        if (smb2_read_from_socket(smb2) != 0) {\n",
     "                if (revents & POLLIN && SMB2_VALID_SOCKET(smb2->fd)) {\n"
     "                        if (smb2_read_from_socket(smb2, 0) != 0) {\n",
+)
+p.replace(
+    "lib/socket.c",
+    "        if (revents & POLLERR) {\n",
+    "        /* Replies that came before the error are still there to read. */\n"
+    "        if (revents & POLLERR && revents & POLLIN &&\n"
+    "            SMB2_VALID_SOCKET(smb2->fd)) {\n"
+    "                if (smb2_read_from_socket(smb2, 0) != 0 ||\n"
+    "                    !SMB2_VALID_SOCKET(smb2->fd)) {\n"
+    "                        ret = -1;\n"
+    "                        goto out;\n"
+    "                }\n"
+    "        }\n"
+    "        if (revents & POLLERR) {\n",
 )
 p.replace(
     "lib/socket.c",

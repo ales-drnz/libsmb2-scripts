@@ -3,9 +3,13 @@
 **Added**
 - `smb2_fh_identity()` tells which file an open handle is on: its id on the server's disk, its times and its size, all from the reply to the open.
 
+**Changed**
+- `smb2_read_file()` gives the same facts of the file it read, in place of its size alone.
+
 **Fixed**
 - On Windows, a large upload no longer loses its connection when the server is slow to take the data.
 - `smb2_service()` returns while a fast server keeps the socket full, so other calls no longer wait for every read in flight.
+- Replies that came before a connection was reset are read, not lost.
 
 ## [0.7.5] - 24-12-2026
 

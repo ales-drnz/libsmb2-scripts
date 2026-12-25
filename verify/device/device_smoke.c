@@ -131,6 +131,7 @@ static void session(const char *host, const char *share, int seal, const char *d
         struct smb2dirent *e;
         uint32_t off, chunk;
         uint64_t size = 0;
+        struct smb2_file_identity id = {0};
         int found = 0, n;
 
         if (!smb2 || !want || !got) { FAIL("%s: out of memory", mode); exit(1); }
@@ -174,7 +175,8 @@ static void session(const char *host, const char *share, int seal, const char *d
         if (memcmp(want, got, SIZE)) FAIL("%s: pread gave other bytes than pwrite wrote", mode);
 
         memset(got, 0, SIZE);
-        n = p_read_file(smb2, file, 0, got, 65536, &size);
+        n = p_read_file(smb2, file, 0, got, 65536, &id);
+        size = id.end_of_file;
         if (n != 65536 || size != SIZE || memcmp(want, got, 65536))
                 FAIL("%s: read_file gave %d bytes of a %llu-byte file", mode, n,
                      (unsigned long long)size);

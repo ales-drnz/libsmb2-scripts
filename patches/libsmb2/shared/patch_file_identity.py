@@ -17,8 +17,8 @@ its own. A server that does not know the context ignores it, and the id is 0.
 smb2_fh_identity() returns it with the times and the size of the same reply.
 
 An open that asks for a lease has a context already and is left as it was:
-its id is 0 too. smb2_open_read() (patch_file_compound.py) uses the two
-functions this patch adds to libsmb2.c.
+its id is 0 too. smb2_open_read() and smb2_read_file()
+(patch_file_compound.py) use the two functions this patch adds to libsmb2.c.
 
 Touches:
   include/smb2/libsmb2.h  — struct smb2_file_identity, smb2_fh_identity()
@@ -35,7 +35,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 from _patchlib import Patch  # noqa: E402
 
-p = Patch(sys.argv[1], sentinel=("include/smb2/libsmb2.h", "struct smb2_file_identity"))
+p = Patch(sys.argv[1], sentinel=("include/smb2/libsmb2.h", "struct smb2_file_identity {"))
 
 # ── include/smb2/libsmb2.h — public declarations ─────────────────────────────
 p.replace(

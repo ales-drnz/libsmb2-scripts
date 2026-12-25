@@ -1665,3 +1665,80 @@ for n, cmd, cut in (('create', CREATE, 100), ('set_info', SET_INFO, 60)):
     C('ut_%s_reply_halfway' % n, 'i', cmd, group='utimes',
       frame=lambda p, c, parts, i, cut=cut: ([nb(p[:sum(map(len, parts[:i])) + cut], len(p))], 'stall'),
       desc='utimes: the reply stops %d bytes into that of the %s' % (cut, n.upper()))
+
+# ── a file that changes hands ────────────────────────────────────────────────
+# The path leads to one file at the first open and to another from the second
+# on: each has its own id, its own dates and one byte all through, 'A' or 'B'.
+H = 'replaced'
+
+
+def two_files(short=False):
+    def create(c, q):
+        c.opens = getattr(c, 'opens', 0) + 1
+        r = c.do_create(q)
+        second = c.opens > 1
+        r.p64(24, FT_NOW + second)
+        cr(152, 56, cctx(b'QFid', struct.pack('<QQ', 0x1000 + second, 1) + b'\0' * 16))(r, q, c)
+        if second:
+            c.fire()
+        return r
+
+    def read(c, q):
+        r = c.do_read(q)
+        if r.status == ST_OK:
+            n = len(r.body) - 16
+            if short and c.opens == 1:
+                n = 7
+            r = Rep(q, ST_OK, struct.pack('<HBBIII', 17, 0x50, 0, n, 0, 0) +
+                    (b'B' if c.opens > 1 else b'A') * n)
+        return r
+    return {CREATE: create, READ: read}
+
+
+C('replaced_between_opens', 'orc', NEGOTIATE, ng(max_io=65536), group=H, handlers=two_files(),
+  desc='MaxReadSize 64 KiB; every open after the first finds another file')
+C('replaced_after_short_read', 'orc', group=H, handlers=two_files(short=True),
+  desc='the first READ is short; every open after the first finds another file')
+
+
+# ── a disk found full at the close ───────────────────────────────────────────
+# As Samba on a network disk: each WRITE and each copy is taken, and the CLOSE
+# of the handle it went to says that the data did not fit. Every open gets a
+# file id of its own, to tell which handle that is.
+def full_create(c, q):
+    c.opens = getattr(c, 'opens', 0) + 1
+    r = c.do_create(q)
+    r.p64(64, c.opens)
+    return r
+
+
+def handle_of(c, q, off):
+    n = q.g64(off)
+    return c.opens if n == 2 ** 64 - 1 else n
+
+
+def full_write(c, q):
+    c.full = getattr(c, 'full', set()) | {handle_of(c, q, 16)}
+
+
+def full_ioctl(c, q):
+    if q.g32(4) == 0x001480F2:
+        c.full = getattr(c, 'full', set()) | {handle_of(c, q, 8)}
+
+
+def full_close(c, q):
+    if handle_of(c, q, 8) not in getattr(c, 'full', ()):
+        return None
+    c.fire()
+    r = Rep(q)
+    r.error(0xC000007F)
+    return r
+
+
+C('close_disk_full', 'owc', group='full', desc='the CLOSE of a handle that wrote fails with DISK_FULL',
+  handlers={CREATE: full_create, WRITE: full_write, IOCTL: full_ioctl, CLOSE: full_close})
+
+
+# ── a connection that ends behind its replies ────────────────────────────────
+C('ends_after_replies', 'oT', group='ends', desc='POLLIN with POLLHUP: both replies are given')
+C('reset_after_replies', 'oG', group='ends', desc='POLLIN with POLLERR: both replies are given')

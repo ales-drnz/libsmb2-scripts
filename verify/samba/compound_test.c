@@ -120,10 +120,13 @@ static void or_one(const char *path, uint64_t size, uint64_t off, uint32_t count
 static void rf_one(const char *path, uint64_t size, uint64_t off, uint32_t count)
 {
         uint8_t *a = malloc(count ? count : 1), *b = malloc(count ? count : 1);
-        uint64_t sa = 0, sb = 0;
+        struct smb2_file_identity ia = {0}, io = {0};
+        struct smb2fh *fh;
+        uint64_t sa, sb = 0;
         int ra, rb;
 
-        ra = smb2_read_file(smb2, path, off, a, count, &sa);
+        ra = smb2_read_file(smb2, path, off, a, count, &ia);
+        sa = ia.end_of_file;
         if (ra == -E2BIG) {
                 printf("  %s @%" PRIu64 " +%u: E2BIG (%s)\n", path, off, count, smb2_get_error(smb2));
                 goto out;
@@ -135,6 +138,16 @@ static void rf_one(const char *path, uint64_t size, uint64_t off, uint32_t count
                      sb, ra < 0 ? smb2_get_error(smb2) : "");
         }
         or_one(path, size, off, count, a, ra);
+        /* the same file as an open of its own tells */
+        fh = smb2_open(smb2, path, O_RDONLY);
+        if (fh != NULL && ra >= 0) {
+                smb2_fh_identity(fh, &io);
+                if (ia.disk_id != io.disk_id || ia.volume_id != io.volume_id ||
+                    ia.last_write_time != io.last_write_time)
+                        FAIL("read_file %s: disk id %" PRIx64 ", open %" PRIx64, path,
+                             ia.disk_id, io.disk_id);
+        }
+        if (fh != NULL) smb2_close(smb2, fh);
  out:
         free(a);
         free(b);
@@ -247,17 +260,17 @@ static int cmd_err(const char *dir)
         struct smb2fh *fh;
 
         snprintf(path, sizeof path, "%s/missing.bin", dir);
-        rc = smb2_read_file(smb2, path, 0, buf, 10, &sz);
+        rc = smb2_read_file(smb2, path, 0, buf, 10, NULL);
         printf("  read_file missing: rc=%d %s\n", rc, smb2_get_error(smb2));
         if (rc != -ENOENT) FAIL("read_file missing: rc=%d", rc);
-        rc = smb2_read_file(smb2, dir, 0, buf, 10, &sz);
+        rc = smb2_read_file(smb2, dir, 0, buf, 10, NULL);
         fh = smb2_open(smb2, dir, O_RDONLY);
         printf("  read_file a directory: rc=%d %s (smb2_open: %s)\n", rc, smb2_get_error(smb2),
                fh ? "opens" : "fails");
         if (fh) smb2_close(smb2, fh);
         if (rc >= 0) FAIL("read_file a directory: rc=%d", rc);
         snprintf(path, sizeof path, "%s/s1", dir);
-        rc = smb2_read_file(smb2, path, 0, buf, maxr + 1, &sz);
+        rc = smb2_read_file(smb2, path, 0, buf, maxr + 1, NULL);
         if (rc != -E2BIG) FAIL("read_file max_read + 1: rc=%d", rc);
         rc = smb2_write_file(smb2, path, 0, 0, buf, maxw + 1, &sz);
         if (rc != -E2BIG) FAIL("write_file max_write + 1: rc=%d", rc);
@@ -281,7 +294,7 @@ static int cmd_err(const char *dir)
         printf("  open_read the link: rc=%d %s\n", rc, rc < 0 ? smb2_get_error(smb2) : "");
         if (rc < 0 && rc != -ENOLINK) FAIL("open_read the link: rc=%d", rc);
         if (fh) smb2_close(smb2, fh);
-        rc = smb2_read_file(smb2, path, 0, buf, 10, &sz);
+        rc = smb2_read_file(smb2, path, 0, buf, 10, NULL);
         printf("  read_file the link: rc=%d %s\n", rc, rc < 0 ? smb2_get_error(smb2) : "");
         if (rc < 0 && rc != -ENOLINK) FAIL("read_file the link: rc=%d", rc);
         printf("err %s: done\n", dir);
@@ -425,7 +438,7 @@ int main(int argc, char **argv)
                 double t0;
                 getrusage(RUSAGE_SELF, &r0); t0 = now();
                 for (i = 0; i < n; i++)
-                        if (smb2_read_file(smb2, argv[8], 0, buf, sizeof buf, &sz) < 0) FAIL("read_file");
+                        if (smb2_read_file(smb2, argv[8], 0, buf, sizeof buf, NULL) < 0) FAIL("read_file");
                 usage_report("read_file", n, t0, &r0);
                 getrusage(RUSAGE_SELF, &r0); t0 = now();
                 for (i = 0; i < n; i++)

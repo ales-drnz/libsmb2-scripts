@@ -1024,3 +1024,8 @@ statvfs_more_processing	clean-error
 readlink_more_processing	clean-error
 ut_create_reply_halfway	timeout
 ut_set_info_reply_halfway	timeout
+replaced_between_opens	accepted
+replaced_after_short_read	clean-error
+close_disk_full	clean-error
+ends_after_replies	accepted
+reset_after_replies	accepted
