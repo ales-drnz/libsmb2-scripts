@@ -4,7 +4,8 @@
 # smb2_fh_identity, smb2_open_read, smb2_open_read_async, smb2_read_file, smb2_read_file_async,
 # smb2_scripts_release, smb2_set_interrupt_fd,
 # smb2_set_previous_session_id, smb2_utimes,
-# smb2_utimes_async, smb2_write_file, smb2_write_file_async).
+# smb2_utimes_async, smb2_write_file, smb2_write_file_async,
+# smb2_write_file2, smb2_write_file2_async).
 # It is the patched tree's lib/libsmb2.syms, which the build turns into the
 # export list of each linker.
 #
@@ -235,3 +236,5 @@ smb2_write
 smb2_write_async
 smb2_write_file
 smb2_write_file_async
+smb2_write_file2
+smb2_write_file2_async

@@ -143,6 +143,7 @@ static void whole(struct smb2_context *smb2)
 {
         const uint32_t flags = SMB2_WRITE_FILE_EXCLUSIVE | SMB2_WRITE_FILE_WHOLE;
         uint8_t a[5000], b[5000], got[6000];
+        struct smb2_stat_64 st;
         char *path = name("whole", 0);
         uint64_t size = 0;
         int rc;
@@ -162,6 +163,16 @@ static void whole(struct smb2_context *smb2)
         if (rc != 0) FAIL("whole: unlink rc=%d", rc);
         rc = smb2_write_file(smb2, path, flags, 0, a, 0, NULL);
         if (rc != 0 || read_all(smb2, path, got, sizeof got) != 0) FAIL("whole, empty: rc=%d", rc);
+        smb2_unlink(smb2, path);
+        /* with a time of its own, which the CLOSE does not undo */
+        rc = smb2_write_file2(smb2, path, flags, 0, a, sizeof a, 1000000000500000ULL, &size);
+        if (rc != sizeof a || size != sizeof a)
+                FAIL("whole, dated: rc=%d size=%" PRIu64 " %s", rc, size, smb2_get_error(smb2));
+        rc = smb2_stat(smb2, path, &st);
+        if (rc != 0 || st.smb2_mtime != 1000000000 || st.smb2_mtime_nsec / 1000000 != 500)
+                FAIL("whole, dated: rc=%d mtime=%" PRIu64 ".%09" PRIu64, rc, st.smb2_mtime, st.smb2_mtime_nsec);
+        if (read_all(smb2, path, got, sizeof got) != sizeof a || memcmp(got, a, sizeof a))
+                FAIL("whole, dated: the file is not what was written");
         smb2_unlink(smb2, path);
         free(path);
 }

@@ -994,6 +994,11 @@ wh_create_fails	clean-error
 wh_remove_fails	clean-error
 wh_remove_unanswered	timeout
 wh_remove_closed	clean-error
+wm_none	accepted
+wm_time_fails	clean-error
+wm_write_fails	clean-error
+wm_time_unanswered	timeout
+wm_time_closed	clean-error
 bt_none	accepted
 bt_none_311	accepted
 bt_low_credits	timeout

@@ -5,3 +5,6 @@
 r25 hostile/slow_opendir  # a call does not time out while its answer comes in
 r25 hostile/slow_read_file  # the same
 r25 hostile/slow_batch  # the same
+r27 hostile/interim_forever  # a call times out though interim replies keep coming
+r27 hostile/interim_forever_read  # the same
+r27 hostile/breaks_forever  # the same, with oplock breaks

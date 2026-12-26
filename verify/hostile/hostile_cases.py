@@ -1561,6 +1561,19 @@ C('wh_remove_closed', 'H', CREATE, group=F, nth=2,
   desc='write_file, whole: the WRITE fails and the connection ends at the removal')
 
 
+# with a time, a SET_INFO before the CLOSE (harness op M)
+C('wm_none', 'M', group=F, desc='write_file, dated: well-behaved server (control)')
+C('wm_time_fails', 'M', SET_INFO, lambda r, q, c: r.error(ST_ACCESS_DENIED), group=F,
+  desc='write_file, dated: the time is refused, the file is removed')
+C('wm_write_fails', 'M', WRITE, lambda r, q, c: r.error(ST_ACCESS_DENIED), group=F,
+  desc='write_file, dated: the WRITE fails, the file is removed')
+C('wm_time_unanswered', 'M', CREATE, group=F, wall=30,
+  frame=lambda p, c, parts, i: ([], 'stall'),
+  desc='write_file, dated: nothing is answered')
+C('wm_time_closed', 'M', SET_INFO, group=F, frame=lambda p, c, parts, i: ([], 'close'),
+  desc='write_file, dated: the connection ends at the time')
+
+
 # ── smb2_batch() (harness op B, and J interrupted; patch_batch.py) ──────────
 B = 'batch'
 

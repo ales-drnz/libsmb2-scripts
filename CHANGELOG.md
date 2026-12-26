@@ -1,5 +1,8 @@
 ## [0.7.7] - 26-12-2026
 
+**Added**
+- `smb2_write_file2()` also sets the last-modified time of the file it writes, in the same round trip.
+
 **Changed**
 - The libraries are built from upstream master f48ceca (libsmb2-7.0.0-135), which now has two of the patches.
 

@@ -553,6 +553,14 @@ int main(int argc, char **argv)
                         free(buf);
                         R("write_whole", rc);
                         break; }
+                case 'M': {
+                        uint8_t *buf = calloc(1, 4096);
+                        rc = smb2_write_file2(smb2, path,
+                                              SMB2_WRITE_FILE_EXCLUSIVE | SMB2_WRITE_FILE_WHOLE,
+                                              0, buf, 4096, 1000000000000000ULL, NULL);
+                        free(buf);
+                        R("write_dated", rc);
+                        break; }
                 case 'B':
                         rc = batch(smb2, "mkdir", SMB2_BATCH_MKDIR); R("batch", rc);
                         rc = batch(smb2, "copy", SMB2_BATCH_COPY); R("batch", rc);

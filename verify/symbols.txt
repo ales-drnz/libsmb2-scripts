@@ -68,7 +68,7 @@ smb2_rename2
 # Patched in by patches/libsmb2/shared/patch_file_compound.py: a small file
 # in one round trip
 smb2_read_file
-smb2_write_file
+smb2_write_file2
 
 # Patched in by patches/libsmb2/shared/patch_batch.py: many small changes in
 # flight on one connection
@@ -101,7 +101,7 @@ smb2_open_read_async
 smb2_read_file_async
 smb2_close_async
 smb2_pwrite_async
-smb2_write_file_async
+smb2_write_file2_async
 smb2_batch_async
 smb2_close_context
 
