@@ -9,7 +9,8 @@
 #
 #   - each of the fourteen libraries has the jobs that ran it beside the last
 #     release, all green;
-#   - so are the lint, the hostile server sweep and both Verify;
+#   - so are the lint, the hostile server sweep, both Verify and the Tizen
+#     TVs' library on webOS;
 #   - no other job is red, cancelled, skipped or still running.
 #
 # A job is asked for by name: a platform that is gone from the workflow, or
@@ -53,7 +54,8 @@ others='Lint
 Hostile server sweep
 Collect release
 Verify (ubuntu-24.04)
-Verify (ubuntu-24.04-arm)'
+Verify (ubuntu-24.04-arm)
+webOS TV (glibc 2.39)'
 
 missing=0
 lacks() { echo "$*" >&2; missing=1; }

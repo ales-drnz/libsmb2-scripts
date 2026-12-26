@@ -120,7 +120,7 @@ The link order is fixed (`LC_ALL=C`), so the same sources give the same bytes.
 
 - the builds of all fourteen libraries, Apple on `macos-26` with Xcode 26.6 pinned through `DEVELOPER_DIR`;
 - `./build verify` on an x86_64 and an arm64 runner, so both Linux libraries are also loaded on glibc 2.31. The macOS job loads the library it has built, and the tvOS job loads its simulator slice in an Apple TV simulator;
-- `ohos-emulator` boots the OpenHarmony emulator (Oniro, x86_64 with KVM and arm64 under TCG), and `tizen-device` starts the Tizen libraries through the loader of Tizen's glibc 2.30 (armv7l under qemu-arm). In both, `verify/device/device_smoke.c` connects to a Samba container over SMB 3.1.1, signed and then sealed, and writes, reads back and lists 1 MiB;
+- `ohos-emulator` boots the OpenHarmony emulator (Oniro, x86_64 with KVM and arm64 under TCG), and `tizen-device` starts the Tizen libraries through the loader of Tizen's glibc 2.30 (armv7l under qemu-arm). `webos-device` runs the armv7l one on the glibc 2.39 of LG's webOS 26 TVs, which use the same file. In all three, `verify/device/device_smoke.c` connects to a Samba container over SMB 3.1.1, signed and then sealed, and writes, reads back and lists 1 MiB;
 - `lint` runs `gofmt`, `go vet` and `go test` on the menu, ShellCheck on the scripts, `scripts/check_patches.sh` and `.github/scripts/credit_check.sh`, which fails when someone whose issue the version closes is not credited in the CHANGELOG;
 - `sweep` runs every case of `verify/hostile`, eight at a time;
 - `compare` runs each library beside the one of the last published release, on its own system (`.github/workflows/compare.yml`; OHOS and Tizen do it in the jobs above);

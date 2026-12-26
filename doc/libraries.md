@@ -39,7 +39,7 @@ libsmb2 signs and seals through OpenSSL's libcrypto, with AES-128-GCM and AES-25
 | OHOS | API 12 (HarmonyOS 5.0) | musl's `libc.so`, with segments aligned to 16 KB |
 | Tizen | Tizen 6.0 | glibc, no symbol newer than 2.30 |
 
-The armv7l library of Tizen uses the TVs' softfp calling convention. The Apple ones leave room in their header for an install name of any length, which Flutter writes.
+The armv7l library of Tizen uses the TVs' softfp calling convention. LG TVs with webOS 26 or later run the same file, so there is none for webOS. The Apple ones leave room in their header for an install name of any length, which Flutter writes.
 
 ---
 

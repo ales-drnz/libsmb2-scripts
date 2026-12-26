@@ -500,6 +500,41 @@ jobs:
             cmp/report.txt
           if-no-files-found: ignore
 
+  # The library of the Tizen TVs on LG's webOS TVs, which run it as it is:
+  # verify/device/run_webos.sh starts device_smoke under qemu-arm on the
+  # glibc 2.39 of webOS 26, against the Samba of start_samba.sh. The NDK its
+  # sysroot comes from is never stored: its licence allows it on the machine
+  # that uses it only.
+  webos-device:
+    name: webOS TV (glibc 2.39)
+    needs: tizen
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: tizen
+          path: release_builds
+      - run: docker build --target tizen -t libsmb2-build-tizen docker/
+      - name: qemu-arm
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-user-static
+      - name: Samba
+        run: bash verify/device/start_samba.sh "$RUNNER_TEMP/share"
+      - name: The webOS sysroot
+        run: |
+          source scripts/webos/webos_ndk.sh
+          webos_ndk_sysroot "$RUNNER_TEMP/webos"
+      - name: device_smoke
+        run: |
+          bash scripts/export_sources.sh > /dev/null
+          docker run --rm --network host -u "$(id -u):$(id -g)" \
+            -v /usr/bin/qemu-arm-static:/usr/local/bin/qemu-arm:ro \
+            -v "$RUNNER_TEMP/webos/sysroot:/webos:ro" -v "$PWD:/scripts" -w /scripts \
+            libsmb2-build-tizen bash verify/device/run_webos.sh /webos release_builds
+
   compare:
     name: Compare
     needs: release
@@ -510,7 +545,7 @@ jobs:
   # again for the run as a whole before a release.
   gate:
     name: Release gate
-    needs: [lint, sweep, release, verify, ohos-emulator, tizen-device, compare]
+    needs: [lint, sweep, release, verify, ohos-emulator, tizen-device, webos-device, compare]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
