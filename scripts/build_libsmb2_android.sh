@@ -133,7 +133,9 @@ build_abi() {
   compile_objects "$build" "$cc" -- "${OPENSSL_INCLUDES[@]}"
 
   echo "  Linking $abi..."
-  link_elf "$build" "$cc" -- -Wl,--as-needed
+  # The relocations in Android's packed form, which its loader reads since
+  # API 23: a tenth of their size. No other loader does, so not in link_elf.
+  link_elf "$build" "$cc" -- -Wl,--as-needed -Wl,--pack-dyn-relocs=android
 
   keep_library "$build/libsmb2.so" "libsmb2_android-${abi}.so"
 }

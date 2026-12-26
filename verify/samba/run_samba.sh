@@ -12,6 +12,8 @@
 # Then smb2_set_interrupt_fd() on the same matrix: interrupt_test.c through
 # slow_proxy.py, and smbstatus in the container to check that the calls it
 # interrupted left no handle open.
+# Last, read_test.c: large reads, in the clear and sealed, on a slow link,
+# with a reply changed on its way, and interrupted at any moment.
 #
 #   verify/samba/run_samba.sh <out_dir>      (outside the repository)
 #
@@ -47,6 +49,7 @@ rm -f "$OUT/libsmb2.a"; ar rcs "$OUT/libsmb2.a" "$OUT"/obj/*.o
 "$CC" "${FLAGS[@]}" "$HERE/compound_test.c" "$OUT/libsmb2.a" -lcrypto -o "$OUT/compound_test"
 "$CC" "${FLAGS[@]}" "$HERE/interrupt_test.c" "$OUT/libsmb2.a" -lcrypto -lpthread \
   -o "$OUT/interrupt_test"
+"$CC" "${FLAGS[@]}" "$HERE/read_test.c" "$OUT/libsmb2.a" -lcrypto -lpthread -o "$OUT/read_test"
 "$CC" "${FLAGS[@]}" "$HERE/batch_test.c" "$OUT/libsmb2.a" -lcrypto -o "$OUT/batch_test"
 
 # ── the share: listings of 0, 2, 5000 and 50000 entries, files to read ──────
@@ -200,4 +203,39 @@ done
 grep -q '^C>S CANCEL' "$OUT/requests.txt" || { echo "FAIL no CANCEL was sent"; ifail=1; }
 [ "$ifail" = 0 ] && echo "OK: every call interrupted on every dialect, no handle left open"
 [ "$ifail" = 0 ] || fail=1
+
+# ── large reads ─────────────────────────────────────────────────────────────
+rfail=0
+reads() {  # <label> <host:port> <test...>
+  local label="$1" at="$2" seal; shift 2
+  for seal in 0 1; do
+    [ "$label" = "changed on its way" ] && [ "$seal" = 0 ] && continue
+    if ASAN_OPTIONS=detect_leaks=1 "$OUT/read_test" "$at" public 0x0311 "$seal" "$@" \
+        > "$OUT/read.txt" 2>&1; then
+      echo "ok   read, $label, $([ "$seal" = 1 ] && echo sealed || echo plain):$(tail -1 "$OUT/read.txt")"
+    else
+      echo "FAIL read, $label, $([ "$seal" = 1 ] && echo sealed || echo plain)"
+      cat "$OUT/read.txt"; rfail=1
+    fi
+  done
+}
+through() {  # <proxy options...> -- <arguments of reads(), %P for the proxy>
+  local opts=() log="$OUT/proxy2.txt" pid at
+  while [ "$1" != -- ]; do opts+=("$1"); shift; done; shift
+  python3 "$HERE/slow_proxy.py" --upstream "127.0.0.1:$PORT" "${opts[@]}" > "$log" & pid=$!
+  for _ in $(seq 50); do grep -q '^listening' "$log" && break; sleep 0.1; done
+  at="$(sed -n 's/^listening on //p' "$log")"
+  reads "$1" "$at" "${@:2}"
+  kill "$pid" 2>/dev/null || true
+}
+# 32 KiB at 4 KiB/s, longer than the timeout of 5 s; then a MiB in packets of
+# 1448 bytes, some 700 of them, for at most 150 wakeups.
+through --rate 4096 -- "slower than the timeout" slow 32768
+through --rate 4000000 --piece 1448 -- "1 MiB in 1448 byte packets" wakeups 1000000 150
+through --half-ms 0 --flip -- "changed on its way" tag
+reads "a full socket" "127.0.0.1:$PORT" turn
+# A MB takes 50 ms, and the interrupt comes within 60.
+through --rate 20000000 --piece 16384 -- "interrupted" cancel 60
+[ "$rfail" = 0 ] && echo "OK: large reads hold"
+[ "$rfail" = 0 ] || fail=1
 exit "$fail"

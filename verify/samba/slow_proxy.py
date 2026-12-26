@@ -9,6 +9,10 @@ its reply. Requests go through at once; with --log, one line per request
 ("C>S <command> mid=<message id> frame=<n>", the requests of one compound
 under one n), flushed as it passes.
 
+For read_test.c: with --rate the replies of 2 KiB and more go out at that
+many bytes a second, in pieces of --piece, and with --flip a sealed reply of
+16 KiB and more has one bit of its last byte changed.
+
     slow_proxy.py --listen 3446 --upstream 127.0.0.1:3445 --half-ms 300 \
         [--log requests.txt]
 
@@ -62,6 +66,9 @@ def main():
     ap.add_argument('--listen', type=int, default=0)
     ap.add_argument('--upstream', required=True)
     ap.add_argument('--half-ms', type=int, default=300)
+    ap.add_argument('--rate', type=int, default=0)
+    ap.add_argument('--piece', type=int, default=512)
+    ap.add_argument('--flip', action='store_true')
     ap.add_argument('--log')
     a = ap.parse_args()
     host, port = a.upstream.rsplit(':', 1)
@@ -91,6 +98,15 @@ def main():
     def to_client(c, s):
         try:
             for f in frames(s):
+                if a.flip and len(f) >= 16384 and f[4:8] == b'\xfdSMB':
+                    f = f[:-1] + bytes([f[-1] ^ 1])
+                if a.rate:
+                    step = a.piece if len(f) >= 2048 else len(f)
+                    for i in range(0, len(f), step):
+                        c.sendall(f[i:i + step])
+                        if len(f) >= 2048:
+                            time.sleep(step / a.rate)
+                    continue
                 half = len(f) // 2
                 c.sendall(f[:half])
                 time.sleep(a.half_ms / 1000)

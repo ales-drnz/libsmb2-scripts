@@ -39,6 +39,10 @@ OPENSSL_CONFIGURE_OPTIONS=(
   no-sm2 no-sm3 no-sm4 no-srp no-ts no-whirlpool no-argon2 no-ml-dsa
   no-ml-kem no-slh-dsa
   -fPIC
+  # One section per function and per object, as LIBSMB2_CFLAGS has: an
+  # archive is linked by whole objects, and the links' --gc-sections /
+  # -dead_strip then drop what of each nothing references.
+  -ffunction-sections -fdata-sections
 )
 
 # build_libcrypto <out_dir> <Configure target> [Configure options...]

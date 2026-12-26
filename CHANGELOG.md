@@ -5,6 +5,9 @@
 
 **Changed**
 - The libraries are built from upstream master f48ceca (libsmb2-7.0.0-135), which now has two of the patches.
+- The Android libraries are about a third smaller, and those of the other systems smaller too.
+- A large read wakes the program some 30 times for each MB instead of 700, except on Windows.
+- A large sealed read with AES-GCM is decrypted in the buffer of its caller, without a copy.
 
 **Fixed**
 - A request times out even when the server keeps sending interim replies or oplock breaks and never the answer.

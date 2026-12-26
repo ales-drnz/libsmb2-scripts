@@ -24,7 +24,7 @@ They all edit through `patches/_patchlib.py`. A patch writes nothing unless ever
 | `patch_guest_after_password.py` | refuses a logon with a password that the server makes guest or null, as Windows does |
 | `patch_ksmbd_error_signature.py` | accepts the signature ksmbd puts on a READ or TREE_CONNECT error over the wrong bytes once it verifies over those bytes, so the status reaches the caller; nothing is accepted unsigned |
 | `patch_late_create.py` | a file or directory opened by a reply that comes after the timeout is closed, where its handle stayed open until the connection closed |
-| `patch_read_turns.py` | `smb2_service()` returns after 1 MiB of replies, so the event loop has its turn while they keep coming |
+| `patch_read_turns.py` | `smb2_service()` returns after 1 MiB of replies, so the event loop has its turn while they keep coming, and `SO_RCVLOWAT` wakes it for up to 64 KiB of a large reply instead of for each packet |
 | `patch_windows_full_socket.py` | on Windows, a write to a socket whose buffer is full waits instead of failing the connection |
 | `patch_open_share_delete.py` | adds `smb2_open2()`, whose `SMB2_OPEN_SHARE_DELETE` lets one open share delete, for the temporary files `dart_smb2` writes and renames into place: a handle the server keeps for a connection that died no longer blocks their rename or removal |
 | `patch_opendir_compound.py` | sends the CREATE of `opendir` with two QUERY_DIRECTORY and the CLOSE in one compound, so a small directory lists in one round trip instead of four |
@@ -33,6 +33,7 @@ They all edit through `patches/_patchlib.py`. A patch writes nothing unless ever
 | `patch_rename_replace.py` | adds `smb2_rename2()`, whose `SMB2_RENAME_REPLACE_IF_EXISTS` replaces an existing file in one step, behind `dart_smb2`'s `rename(..., overwrite: true)` |
 | `patch_scripts_release.py` | adds `smb2_scripts_release()`, which returns the release the library was built as (`LIBSMB2_RELEASE`, e.g. `"r27"`), so `dart_smb2` refuses a libsmb2 of another release or of upstream |
 | `patch_seal_gcm_no_copy.py` | seals a request with AES-GCM straight from its buffers, without zeroing and copying it first, and frees the sealed copy once it is sent |
+| `patch_seal_read_in_place.py` | receives a large sealed READ with AES-GCM in the buffer of its caller and decrypts it there, where it was received apart and copied |
 | `patch_session_setup_signed.py` | requires a signed final session setup reply on SMB 3.1.1 for a session that is not guest or null, and compares signatures in constant time |
 | `patch_session_signature_failure.py` | the connection is closed when the signature of the session cannot be computed |
 | `patch_signing_gmac.py` | signs with AES-GMAC on SMB 3.1.1 when the server offers it, instead of AES-CMAC |
@@ -70,7 +71,7 @@ It builds the client, runs every case and compares each outcome with `expected.t
 
 ### A real server
 
-`./build samba` (`verify/samba/run_samba.sh`) runs listings, batches and interrupted calls against a Samba container, on SMB 2.1, 3.0.2 and 3.1.1.
+`./build samba` (`verify/samba/run_samba.sh`) runs listings, batches, interrupted calls and large reads against a Samba container, on SMB 2.1, 3.0.2 and 3.1.1.
 
 ### The last release
 

@@ -25,6 +25,9 @@ TIOCOUTQ, Apple SO_NWRITE, Windows 10 1703 and later SIO_TCP_INFO) those
 bytes count as leaving; elsewhere only the writes to a full socket do.
 Windows needs it most: it takes a write of any size at once.
 
+The bytes that wait in the socket below the threshold of patch_read_turns.py
+wake nobody: smb2_rcvlowat_tick(), of that patch, notes them first.
+
 smb2_set_strict_timeout() keeps the plain deadline for the requests made
 while it is on: the close after a cancelled read, or the echo that checks a
 line, must not hold up the calls behind it for as long as the rest of an
@@ -343,6 +346,7 @@ p.replace(
     "        time_t t = time(NULL);\n"
     "\n"
     "        smb2_note_delivered(smb2, t);\n"
+    "        smb2_rcvlowat_tick(smb2, t);\n"
     "\n"
     "        pdu = smb2->outqueue;\n"
     "        while (pdu) {\n"
