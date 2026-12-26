@@ -1505,6 +1505,14 @@ def drip(pieces=10, gap=0.4):
     return f
 
 
+def straddle(frame, writes=60, gap=0.5):
+    half = len(frame) // 2
+    out = [frame[:half], gap]
+    for _ in range(writes):
+        out += [frame[half:] + frame[:half], gap]
+    return out
+
+
 Y = 'slow-link'
 C('slow_opendir', 'd', CREATE, group=Y, wall=30, frame=drip(),
   desc='opendir compound: the reply comes in 10 pieces over 4 s')
@@ -1532,6 +1540,15 @@ C('breaks_forever', 'e', ECHO, group=Y, wall=10,
       [nb(hdr(c, OPLOCK_BREAK, -1) + struct.pack('<HBBI16s', 24, 0, 0, 0, b'F' * 16)), 0.5] * 60,
       'stall'),
   desc='an echo is never answered, an oplock break comes every half second')
+C('interim_straddles', 'e', ECHO, group=Y, wall=10,
+  frame=lambda p, c, parts, i: (straddle(nb(pend(c, Req(parts[i]), ERRBODY))), 'stall'),
+  desc='interim replies for ever, each write ending in the middle of the next one')
+C('unknown_forever', 'e', ECHO, group=Y, wall=10,
+  frame=lambda p, c, parts, i: (
+      [x for n in range(60)
+       for x in (nb(hdr(c, ECHO, 77000 + n) + struct.pack('<HH', 4, 0)), 0.5)],
+      'stall'),
+  desc='an echo is never answered, a reply to nothing we asked comes every half second')
 C('slow_after_interim', 'R', CREATE, nth=4, group=Y, wall=30,
   frame=lambda p, c, parts, i: ([nb(pend(c, Req(parts[i]), ERRBODY)), 0.5]
                                 + drip()(p, c, parts, i)[0], None),

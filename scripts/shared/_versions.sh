@@ -9,13 +9,14 @@
 # it directly.
 
 # ── libsmb2 ──────────────────────────────────────────────────────────────────
-# Pinned to upstream master at 2026-12-26 (libsmb2-7.0.0-135-gf48ceca).
+# Pinned to upstream master at 2026-12-26 (libsmb2-7.0.0-137-g0419ccc).
 # Since the previous release's pin (994bc15) upstream took the patches that
 # free the output of a reply that is an error to the call (84d7294, with
 # 730e8a0 and c3cf89d for the share list, the server-side copy and symlink)
-# and that do not raise SIGPIPE (f48ceca); nothing else changed. An anonymous session is opened only without
-# a user name (e6a87a6): a name with no password is a logon with an empty
-# password.
+# and that do not raise SIGPIPE (f48ceca), free the sealed copy of a request
+# once it is sent (228fa0b) and offer AES-128-GCM first (0419ccc); nothing
+# else changed. An anonymous session is opened only without a user name
+# (e6a87a6): a name with no password is a logon with an empty password.
 #
 # OpenSSL is on (HAVE_OPENSSL in config.h): libsmb2 signs and seals through
 # libcrypto, and offers AES-128-GCM and AES-256-GCM ahead of AES-128-CCM on
@@ -31,16 +32,16 @@
 # On bump: update LIBSMB2_COMMIT + LIBSMB2_TARBALL_SHA256 (sha256sum of the
 # GitHub codeload tarball), re-run every patch (they fail loudly if an anchor
 # drifted), and rebuild all platforms.
-export LIBSMB2_COMMIT="${LIBSMB2_COMMIT:-f48ceca3184ad718a9db20d98266678adc9dcd80}"
-export LIBSMB2_TARBALL_SHA256="${LIBSMB2_TARBALL_SHA256:-b5d5af394e1f3f4129c91b3da527c8047a6eb766b3a432117fd60a7109f05a79}"
+export LIBSMB2_COMMIT="${LIBSMB2_COMMIT:-0419cccec95ecaaf54e43e1840d3b00c562151dc}"
+export LIBSMB2_TARBALL_SHA256="${LIBSMB2_TARBALL_SHA256:-abaf326e30063773aefb1c2db0a9468ee9356fe10847603870db5fe689dd7bdd}"
 
 # Human-readable marker of what the commit is (informational only —
 # the commit hash above is what the build actually uses).
-export LIBSMB2_VERSION="${LIBSMB2_VERSION:-7.0.0+git20261226.f48ceca}"
+export LIBSMB2_VERSION="${LIBSMB2_VERSION:-7.0.0+git20261226.0419ccc}"
 
 # Numeric form for Apple bundle versions (CFBundleShortVersionString):
-# `git describe` of the pin is libsmb2-7.0.0-135-gf48ceca.
-export LIBSMB2_BUNDLE_VERSION="${LIBSMB2_BUNDLE_VERSION:-7.0.135}"
+# `git describe` of the pin is libsmb2-7.0.0-137-g0419ccc.
+export LIBSMB2_BUNDLE_VERSION="${LIBSMB2_BUNDLE_VERSION:-7.0.137}"
 
 # ── OpenSSL ──────────────────────────────────────────────────────────────────
 # libcrypto for libsmb2's signing and sealing (AES-128/256-GCM, AES-128-CCM,

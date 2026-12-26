@@ -5,7 +5,7 @@
 #
 # ASan + UBSan build of the pinned, patched libsmb2 (the tree a release build
 # compiles: prepare_libsmb2_sources, shared patches, the build's config.h) as
-# a static library, and of harness.c against it. Host compiler (CC, clang by
+# a static library, and of harness.c and replies_test.c against it. Host compiler (CC, clang by
 # default) and the SYSTEM libcrypto, not the pinned static one.
 #
 #   verify/hostile/build_asan.sh <out_dir>      (outside the repository)
@@ -42,7 +42,9 @@ build() { # <name> <flags...>
   # --wrap=calloc: the allocation failures of harness ops X and Y.
   "$CC" "${INC[@]}" "$@" "$HERE/harness.c" "$dir/libsmb2.a" -lcrypto -pthread \
     -Wl,--wrap=calloc -o "$dir/harness"
-  echo "built $dir/harness"
+  "$CC" "${INC[@]}" "$@" "$HERE/replies_test.c" "$dir/libsmb2.a" -lcrypto \
+    -o "$dir/replies_test"
+  echo "built $dir/harness, $dir/replies_test"
 }
 build asan -fsanitize=address,undefined -fno-sanitize-recover=undefined -g -O1 -fno-omit-frame-pointer
 build plain -O2 -g -fstack-protector-strong -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=2

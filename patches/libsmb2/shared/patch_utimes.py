@@ -161,9 +161,9 @@ smb2_utimes_async(struct smb2_context *smb2, const char *path,
          * means "do not change this field". creation/change time and
          * file_attributes stay 0 and are never touched. */
         memset(&fbi, 0, sizeof(struct smb2_file_basic_info));
-        fbi.last_access_time.tv_sec = (time_t)(atime_us / 1000000);
+        fbi.last_access_time.tv_sec = (int64_t)(atime_us / 1000000);
         fbi.last_access_time.tv_usec = (long)(atime_us % 1000000);
-        fbi.last_write_time.tv_sec = (time_t)(mtime_us / 1000000);
+        fbi.last_write_time.tv_sec = (int64_t)(mtime_us / 1000000);
         fbi.last_write_time.tv_usec = (long)(mtime_us % 1000000);
 
         memset(&si_req, 0, sizeof(struct smb2_set_info_request));

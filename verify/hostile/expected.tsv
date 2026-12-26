@@ -1038,3 +1038,5 @@ replaced_after_short_read	clean-error
 close_disk_full	clean-error
 ends_after_replies	accepted
 reset_after_replies	accepted
+interim_straddles	timeout
+unknown_forever	timeout

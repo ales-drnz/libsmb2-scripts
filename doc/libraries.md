@@ -23,7 +23,7 @@ They export libsmb2's public API (`lib/libsmb2.syms`) and nothing else, and are 
 
 ### OpenSSL inside
 
-libsmb2 signs and seals through OpenSSL's libcrypto, with AES-128-GCM and AES-256-GCM on SMB 3.1.1. Each library has it inside, built from the pinned release with only what libsmb2 uses and with OpenSSL's assembly for its architecture. None of its symbols are exported. It takes a library from about 0.25 MB to between 1.3 and 3.7 MB per architecture.
+libsmb2 signs and seals through OpenSSL's libcrypto, with AES-128-GCM and AES-256-GCM on SMB 3.1.1. Each library has it inside, built from the pinned release with only what libsmb2 uses and with OpenSSL's assembly for its architecture. None of its symbols are exported. It takes a library from about 0.25 MB to between 1.0 and 3.0 MB per architecture.
 
 ---
 

@@ -1,0 +1,300 @@
+/*
+ * Copyright © 2026 & onwards, Alessandro Di Ronza <ales.drnz@gmail.com>.
+ * All rights reserved.
+ * Use of this source code is governed by BSD 3-Clause license that can be
+ * found in the LICENSE file.
+ *
+ * Replies that hostile_server.py cannot send: sealed ones from a server that
+ * has the key and lies (patch_seal_read_in_place.py), and a late one that
+ * holds up the next (patch_timeout_progress.py). Then what poll() does not
+ * tell of (patch_read_turns.py). The connection is a
+ * socketpair, its keys set by hand. Built and run with the sanitizers: each
+ * buffer is as large as its READ asks.
+ *
+ * Exit code 0 when every case holds.
+ */
+#include <errno.h>
+#include <poll.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <fcntl.h>
+#include <unistd.h>
+
+#include <openssl/evp.h>
+
+#include "smb2.h"
+#include "libsmb2.h"
+#include "libsmb2-raw.h"
+#include "libsmb2-private.h"
+
+#define SESSION 0x40000000401ULL
+#define SMALL (20 * 1024)
+#define LARGE (100 * 1024)
+
+static const uint8_t key[SMB2_ENC_KEY_SIZE_MAX] = "the key of the server, 32 bytes";
+static int status[2], answered;
+
+static void read_cb(struct smb2_context *smb2, int st, void *data, void *priv)
+{
+        (void)smb2; (void)data;
+        status[(intptr_t)priv] = st;
+        answered++;
+}
+
+static void put(uint8_t *at, uint64_t v, int n)
+{
+        while (n--) { *at++ = v & 0xff; v >>= 8; }
+}
+
+/* At p, the reply to message mid: 80 bytes and n of 'D'. */
+static void plain_reply(uint8_t *p, uint64_t mid, uint32_t n)
+{
+        memcpy(p, "\xfeSMB", 4);
+        put(p + 4, 64, 2);
+        put(p + 12, SMB2_READ, 2);
+        put(p + 14, 1, 2);
+        put(p + 16, SMB2_FLAGS_SERVER_TO_REDIR, 4);
+        put(p + 24, mid, 8);
+        put(p + 40, SESSION, 8);
+        put(p + 64, 17, 2);
+        p[66] = 80;
+        put(p + 68, n, 4);
+        memset(p + 80, 'D', n);
+}
+
+/* That reply, sealed, sent whole. */
+static void reply(int fd, uint64_t mid, uint32_t n, int bad_tag)
+{
+        uint32_t plain = 80 + n, frame = 52 + plain;
+        uint8_t *b = calloc(1, 4 + frame), *th = b + 4, *p = th + 52;
+        EVP_CIPHER_CTX *ctx = EVP_CIPHER_CTX_new();
+        int l;
+
+        b[1] = frame >> 16; b[2] = frame >> 8; b[3] = frame;
+        plain_reply(p, mid, n);
+        memcpy(th, "\xfdSMB", 4);
+        memset(th + 20, 7, 12);
+        put(th + 36, plain, 4);
+        put(th + 42, 1, 2);
+        put(th + 44, SESSION, 8);
+        if (!EVP_EncryptInit_ex(ctx, EVP_aes_128_gcm(), NULL, key, th + 20) ||
+            !EVP_EncryptUpdate(ctx, NULL, &l, th + 20, 32) ||
+            !EVP_EncryptUpdate(ctx, p, &l, p, plain) ||
+            !EVP_EncryptFinal_ex(ctx, p + l, &l) ||
+            !EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_AEAD_GET_TAG, 16, th + 4)) abort();
+        EVP_CIPHER_CTX_free(ctx);
+        if (bad_tag) th[4] ^= 1;
+        if (write(fd, b, 4 + frame) != 4 + (ssize_t)frame) abort();
+        free(b);
+}
+
+static struct smb2_pdu *ask(struct smb2_context *smb2, uint8_t *buf, uint32_t n, intptr_t i)
+{
+        struct smb2_read_request req;
+        struct smb2_pdu *pdu;
+
+        memset(&req, 0, sizeof(req));
+        req.length = n;
+        req.buf = buf;
+        pdu = smb2_cmd_read_async(smb2, &req, read_cb, (void *)i);
+        if (pdu == NULL) abort();
+        smb2_queue_pdu(smb2, pdu);
+        return pdu;
+}
+
+/* A client with a connection to *server, sealed or not. */
+static struct smb2_context *client(int *server, int seal)
+{
+        struct smb2_context *smb2 = smb2_init_context();
+        int sv[2], big = 4 * 1024 * 1024;
+
+        if (socketpair(AF_UNIX, SOCK_STREAM, 0, sv) < 0) abort();
+        setsockopt(sv[1], SOL_SOCKET, SO_SNDBUF, &big, sizeof(big));
+        fcntl(sv[0], F_SETFL, O_NONBLOCK);
+        *server = sv[1];
+        smb2->fd = sv[0];
+        smb2->dialect = SMB2_VERSION_0311;
+        smb2->session_id = SESSION;
+        smb2->credits = 100;
+        smb2->seal = seal;
+        smb2->enc_keys_ready = seal;
+        smb2->cypher = SMB2_ENCRYPTION_AES_128_GCM;
+        smb2->supports_multi_credit = 1;
+        smb2->max_read_size = 1024 * 1024;
+        memcpy(smb2->serverin_key, key, sizeof(key));
+        memcpy(smb2->serverout_key, key, sizeof(key));
+        answered = 0;
+        status[0] = status[1] = 1;
+        return smb2;
+}
+
+/* One turn of the client's event loop, of 100 ms at most. */
+static int turn(struct smb2_context *smb2)
+{
+        struct pollfd p = { smb2->fd, smb2_which_events(smb2), 0 };
+
+        poll(&p, 1, 100);
+        return smb2_service(smb2, p.revents);
+}
+
+/* A READ times out, and its reply comes all the same, over three seconds:
+ * the READ behind it, with a timeout of one, waits. */
+static int late(void)
+{
+        int server, i, rc = 0, wrong;
+        struct smb2_context *smb2 = client(&server, 0);
+        uint8_t *buf = calloc(2, SMALL), *wire = calloc(2, 84 + SMALL);
+        const int frame = 84 + SMALL;
+        uint64_t mid[2];
+
+        smb2_set_timeout(smb2, 1);
+        mid[0] = ask(smb2, buf, SMALL, 0)->header.message_id;
+        for (i = 0; i < 50 && rc == 0 && !answered; i++) rc = turn(smb2);
+        mid[1] = ask(smb2, buf + SMALL, SMALL, 1)->header.message_id;
+        for (i = 0; i < 2; i++) {
+                uint8_t *b = wire + i * frame;
+
+                b[2] = (80 + SMALL) >> 8; b[3] = (80 + SMALL) & 0xff;
+                plain_reply(b + 4, mid[i], SMALL);
+        }
+        for (i = 0; i < 30 && rc == 0; i++) {
+                if (write(server, wire + i * (frame / 30), frame / 30) < 0) abort();
+                usleep(100000);
+                rc = turn(smb2);
+        }
+        i *= frame / 30;
+        if (write(server, wire + i, 2 * frame - i) < 0) abort();
+        for (i = 0; i < 50 && rc == 0 && answered < 2; i++) rc = turn(smb2);
+        wrong = rc || status[0] == 0 || status[1] != 0 || buf[SMALL] != 'D';
+        printf("%s a late reply over 3 s: service %d, status %#x, then %#x\n",
+               wrong ? "FAIL" : "ok  ", rc, status[0], status[1]);
+        smb2_destroy_context(smb2);
+        close(server);
+        free(buf);
+        free(wire);
+        return wrong;
+}
+
+/* A reply of the 1 MiB that ends a turn and a small one come together: the
+ * small one is read by then, and no poll() tells of it. */
+static int left_over(void)
+{
+        const uint32_t n[2] = { 1024 * 1024, 100 };
+        int server, i, rc = 0, wrong;
+        struct smb2_context *smb2 = client(&server, 0);
+        uint8_t *buf[2] = { malloc(n[0]), malloc(n[1]) };
+        uint8_t *wire = calloc(1, n[0] + n[1] + 2 * 84), *b = wire;
+
+        for (i = 0; i < 2; i++) {
+                uint64_t mid = ask(smb2, buf[i], n[i], i)->header.message_id;
+
+                b[1] = (80 + n[i]) >> 16; b[2] = (80 + n[i]) >> 8; b[3] = 80 + n[i];
+                plain_reply(b + 4, mid, n[i]);
+                b += 84 + n[i];
+        }
+        while (rc == 0 && smb2->outqueue) rc = smb2_service(smb2, POLLOUT);
+        if (write(server, wire, b - wire) != b - wire) abort();
+        for (i = 0; i < 20 && rc == 0 && answered < 2; i++) {
+                struct pollfd p = { smb2->fd, POLLIN, 0 };
+
+                if (poll(&p, 1, 100) > 0) rc = smb2_service(smb2, p.revents);
+        }
+        wrong = rc || status[0] || status[1];
+        printf("%s a small reply behind the end of a turn: service %d, status %#x, then %#x\n",
+               wrong ? "FAIL" : "ok  ", rc, status[0], status[1]);
+        smb2_destroy_context(smb2);
+        close(server);
+        free(buf[0]);
+        free(buf[1]);
+        free(wire);
+        return wrong;
+}
+
+/* A large reply stops with less waiting than what wakes the program, as in a
+ * receive buffer that is full below it: within seconds it is read. Over TCP,
+ * as poll() has no threshold on a socketpair. */
+static int below_threshold(void)
+{
+        int server, one, i, rc = 0, wrong;
+        struct sockaddr_in at = { .sin_family = AF_INET };
+        socklen_t len = sizeof(at);
+        struct smb2_context *smb2 = client(&server, 0);
+        uint8_t *buf = malloc(LARGE), *wire = calloc(1, 84 + LARGE);
+        size_t before;
+
+        close(server);
+        close(smb2->fd);
+        at.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        one = socket(AF_INET, SOCK_STREAM, 0);
+        smb2->fd = socket(AF_INET, SOCK_STREAM, 0);
+        if (bind(one, (void *)&at, len) || listen(one, 1) ||
+            getsockname(one, (void *)&at, &len) ||
+            connect(smb2->fd, (void *)&at, len)) abort();
+        server = accept(one, NULL, NULL);
+        close(one);
+        fcntl(smb2->fd, F_SETFL, O_NONBLOCK);
+
+        wire[1] = (80 + LARGE) >> 16; wire[2] = ((80 + LARGE) >> 8) & 0xff; wire[3] = (80 + LARGE) & 0xff;
+        plain_reply(wire + 4, ask(smb2, buf, LARGE, 0)->header.message_id, LARGE);
+        while (rc == 0 && smb2->outqueue) rc = smb2_service(smb2, POLLOUT);
+        if (write(server, wire, 10000) != 10000) abort();
+        for (i = 0; i < 5 && rc == 0; i++) rc = turn(smb2);
+        before = smb2->in.num_done;
+        if (write(server, wire + 10000, 1000) != 1000) abort();
+        for (i = 0; i < 50 && rc == 0 && smb2->in.num_done == before; i++) rc = turn(smb2);
+        wrong = rc || before == 0 || i < 2 || smb2->in.num_done != before + 1000;
+        printf("%s fewer bytes than wake the program: service %d, read after %d ms\n",
+               wrong ? "FAIL" : "ok  ", rc, i * 100);
+        smb2_destroy_context(smb2);
+        close(server);
+        free(buf);
+        free(wire);
+        return wrong;
+}
+
+/* Two READs wait, of SMALL and LARGE bytes, and n bytes answer the one that
+ * which names. ok: the status and the bytes the caller must find. */
+static int run(const char *name, int which, uint32_t n, int bad_tag, int ok)
+{
+        int server, rc = 0, wrong;
+        struct smb2_context *smb2 = client(&server, 1);
+        uint8_t *buf[2] = { calloc(1, SMALL), calloc(1, LARGE) };
+        uint32_t size[2] = { SMALL, LARGE }, i, seen = 0;
+        uint64_t mid[2];
+
+        for (i = 0; i < 2; i++) {
+                mid[i] = ask(smb2, buf[i], size[i], i)->header.message_id;
+        }
+        while (rc == 0 && smb2->outqueue) rc = smb2_service(smb2, POLLOUT);
+        reply(server, mid[which], n, bad_tag);
+        for (i = 0; i < 100 && rc == 0 && !answered; i++) rc = turn(smb2);
+        for (i = 0; i < size[which]; i++) seen += buf[which][i] != 0;
+        wrong = ok ? status[which] != 0 || seen != n || rc
+                   : (status[which] == 0) || (bad_tag && seen) || (!rc && !answered);
+        printf("%s %s: service %d, status %d, %u bytes in the buffer\n",
+               wrong ? "FAIL" : "ok  ", name, rc, status[which], seen);
+        smb2_destroy_context(smb2);
+        close(server);
+        free(buf[0]);
+        free(buf[1]);
+        return wrong;
+}
+
+int main(void)
+{
+        int bad = 0;
+
+        bad += run("the whole of the small one", 0, SMALL, 0, 1);
+        bad += run("the whole of the large one", 1, LARGE, 0, 1);
+        bad += run("a part of the large one", 1, SMALL, 0, 1);
+        bad += run("more than the small one asked for", 0, LARGE, 0, 0);
+        bad += run("a wrong tag", 1, LARGE, 1, 0);
+        bad += late();
+        bad += left_over();
+        bad += below_threshold();
+        return bad != 0;
+}

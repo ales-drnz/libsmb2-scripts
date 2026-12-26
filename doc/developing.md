@@ -16,7 +16,6 @@ They all edit through `patches/_patchlib.py`. A patch writes nothing unless ever
 | :--- | :--- |
 | `patch_alloc_failures.py` | an open with a lease and the NTLMSSP logon fail cleanly when memory runs out |
 | `patch_batch.py` | adds `smb2_batch()`, which keeps many removals, new directories or server-side copies of small files in flight on one connection, each with its own result, for the trees `dart_smb2` copies and removes |
-| `patch_cipher_order.py` | offers AES-128-GCM ahead of AES-256-GCM on SMB 3.1.1, for a server that takes the client's first cipher |
 | `patch_closed_socket_events.py` | the `change_events` callback is no longer called for a socket that is closed |
 | `patch_connect_addresses.py` | a connect tries every address of the server, closes the sockets it leaves, and can be made again on the same context after it failed, which wrote past the end of an array |
 | `patch_file_compound.py` | adds `smb2_read_file()` and `smb2_write_file()`, which read or write a small file in one round trip: CREATE, READ or WRITE, and CLOSE in one compound; with `SMB2_WRITE_FILE_WHOLE` a new file is there whole or not at all, and `smb2_write_file2()` gives it its time in the same round trip |
@@ -33,12 +32,13 @@ They all edit through `patches/_patchlib.py`. A patch writes nothing unless ever
 | `patch_rename_replace.py` | adds `smb2_rename2()`, whose `SMB2_RENAME_REPLACE_IF_EXISTS` replaces an existing file in one step, behind `dart_smb2`'s `rename(..., overwrite: true)` |
 | `patch_scripts_release.py` | adds `smb2_scripts_release()`, which returns the release the library was built as (`LIBSMB2_RELEASE`, e.g. `"r27"`), so `dart_smb2` refuses a libsmb2 of another release or of upstream |
 | `patch_seal_gcm_no_copy.py` | seals a request with AES-GCM straight from its buffers, without zeroing and copying it first, and frees the sealed copy once it is sent |
-| `patch_seal_read_in_place.py` | receives a large sealed READ with AES-GCM in the buffer of its caller and decrypts it there, where it was received apart and copied |
+| `patch_seal_read_in_place.py` | receives a large sealed READ with AES-GCM in the buffer of its caller and decrypts it there, where it was received apart and copied; the buffer is cleared when the tag is wrong |
 | `patch_session_setup_signed.py` | requires a signed final session setup reply on SMB 3.1.1 for a session that is not guest or null, and compares signatures in constant time |
 | `patch_session_signature_failure.py` | the connection is closed when the signature of the session cannot be computed |
 | `patch_signing_gmac.py` | signs with AES-GMAC on SMB 3.1.1 when the server offers it, instead of AES-CMAC |
 | `patch_tcp_keepalive.py` | turns on TCP keepalive with short times (60 s idle, 10 s apart, 3 probes), so a peer gone without a FIN is found in about 90 seconds |
-| `patch_timeout_progress.py` | keeps a request past its timeout while bytes arrive, or leave a socket that was full, until none did for that time or the reply to a request made after the deadline came first; interim replies and oplock breaks do not count, and a server that answers nothing is found as soon as before; adds `smb2_set_strict_timeout()`, for the requests nobody waits for, which expire at their timeout all the same |
+| `patch_time_64bit.py` | keeps the times of a file in 64 bits of seconds where `time_t` has 32, as on 32-bit ARM, so they can be after 19 January 2038 |
+| `patch_timeout_progress.py` | keeps a request past its timeout while bytes arrive, or leave a socket that was full, until none did for that time or the reply to a request made after the deadline came first; interim replies, oplock breaks and replies to nothing we asked do not count, whole or in part, and a server that answers nothing is found as soon as before; adds `smb2_set_strict_timeout()`, for the requests nobody waits for, which expire at their timeout all the same |
 | `patch_utimes.py` | adds `smb2_utimes()`, behind `dart_smb2`'s `setFileTimes` |
 | `patch_wait_abort.py` | adds `smb2_set_interrupt_fd()`, which ends the sync call in progress from another thread and keeps the connection up, its requests left to complete as orphans |
 

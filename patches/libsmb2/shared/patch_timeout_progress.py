@@ -16,8 +16,10 @@ Past its deadline a request now waits while bytes arrive, or leave a socket
 that was full. It times out once nothing moved for its timeout, or once the
 reply to a request made after its deadline came first: other traffic does
 not keep alive a request the server will never answer. Nor do interim
-replies (STATUS_PENDING) and oplock breaks, which answer nothing: a server
-could send them for ever. A silent server is found as soon as before.
+replies (STATUS_PENDING), oplock breaks and replies to nothing we asked: a
+server could send them for ever, whole or cut in two. The late reply to a
+request that has timed out counts, once each. A silent server is found as
+soon as before.
 
 The socket's buffer can hold a request for longer than the timeout too.
 Where the system tells how much of it the peer has (Linux and Android
@@ -301,7 +303,7 @@ p.replace(
     "                return 1;\n"
     "        }\n"
     "        t -= pdu->timeout - pdu->created;\n"
-    "        return smb2->last_io < t && pdu->last_delivered < t;\n"
+    "        return smb2_last_progress(smb2) < t && pdu->last_delivered < t;\n"
     "}\n"
     "\n"
     "/*\n"
@@ -462,16 +464,12 @@ p.replace(
     "                                 * PDUs as individual PDUs.\n"
     "                                 */\n"
     "                                pdu->next_compound = NULL;\n"
-    "\n"
-    "                                if (!smb2_is_server(smb2)) {\n"
-    "                                        smb2->credits -= smb2_get_real_credit_charge_for_one_pdu(smb2, &pdu->header);\n",
+    "\n",
     "                                 * PDUs as individual PDUs.\n"
     "                                 */\n"
     "                                pdu->next_compound = NULL;\n"
     "                                pdu->written_end = smb2->written;\n"
-    "\n"
-    "                                if (!smb2_is_server(smb2)) {\n"
-    "                                        smb2->credits -= smb2_get_real_credit_charge_for_one_pdu(smb2, &pdu->header);\n",
+    "\n",
 )
 p.replace(
     "lib/socket.c",
@@ -481,7 +479,10 @@ p.replace(
     "                smb2->fd = fd;\n"
     "                smb2->written = 0;\n"
     "                smb2->delivered = 0;\n"
-    "                smb2->leaving = 0;\n",
+    "                smb2->leaving = 0;\n"
+    "                smb2->awaited = 0;\n"
+    "                smb2->frame_interim = 0;\n"
+    "                smb2->frame_reply = 0;\n",
 )
 
 # ── what the API promises ────────────────────────────────────────────────────
@@ -504,6 +505,7 @@ p.replace(
     "        /* last_io without the frame being read, and what that frame has: an\n"
     "         * interim reply or an oplock break, a reply to a request */\n"
     "        time_t frame_io;\n"
+    "        uint32_t awaited;  /* requests sent less the replies that came */\n"
     "        uint8_t frame_interim:1;\n"
     "        uint8_t frame_reply:1;\n",
 )
@@ -552,6 +554,83 @@ p.replace(
     "                        smb2->frame_reply = 0;\n"
     "\n"
     "                        smb2_free_iovector(smb2, &smb2->in);\n",
+)
+
+p.replace(
+    "lib/pdu.c",
+    "/*\n"
+    " * A reply, or a large request, can take longer than the timeout to cross a\n",
+    "/*\n"
+    " * last_io, less a frame of which only a part is here and nothing says yet\n"
+    " * that it answers a request. A sealed one does not tell before it is whole:\n"
+    " * a small one crosses any link at once, so it is not waited for.\n"
+    " */\n"
+    "static time_t\n"
+    "smb2_last_progress(struct smb2_context *smb2)\n"
+    "{\n"
+    "        if (smb2->in.num_done == 0 || smb2->frame_reply) {\n"
+    "                return smb2->last_io;\n"
+    "        }\n"
+    "        if (smb2->spl > 1024 && (smb2->recv_state == SMB2_RECV_TRFM ||\n"
+    "                                 smb2->recv_state == SMB2_RECV_TRFM_HEAD)) {\n"
+    "                return smb2->last_io;\n"
+    "        }\n"
+    "        return smb2->frame_io;\n"
+    "}\n"
+    "\n"
+    "/*\n"
+    " * A reply, or a large request, can take longer than the timeout to cross a\n",
+)
+p.replace(
+    "lib/socket.c",
+    "                                /* queue requests we send to correlate replies with */\n",
+    "                                smb2->awaited++;\n"
+    "                                /* queue requests we send to correlate replies with */\n",
+)
+p.replace(
+    "lib/socket.c",
+    "                                smb2->frame_reply = 1;\n"
+    "                        } else {\n",
+    "                                smb2->frame_reply = 1;\n"
+    "                                if (smb2->awaited) {\n"
+    "                                        smb2->awaited--;\n"
+    "                                }\n"
+    "                        } else {\n",
+)
+p.replace(
+    "lib/socket.c",
+    "                                if (pdu == NULL) {\n"
+    "                                        len = smb2_pdu_bytes_left(smb2);\n",
+    "                                if (pdu == NULL) {\n"
+    "                                        smb2_note_unknown_reply(smb2);\n"
+    "                                        len = smb2_pdu_bytes_left(smb2);\n",
+)
+p.replace(
+    "lib/socket.c",
+    "static int smb2_read_data(struct smb2_context *smb2, read_func func)\n",
+    "/*\n"
+    " * A reply to no request that waits: the late one of a request that has timed\n"
+    " * out, which holds up those behind it while it arrives, or one to nothing we\n"
+    " * sent, which is no more a sign of life than an interim reply.\n"
+    " */\n"
+    "static void\n"
+    "smb2_note_unknown_reply(struct smb2_context *smb2)\n"
+    "{\n"
+    "        struct smb2_pdu *pdu;\n"
+    "        uint32_t waiting = 0;\n"
+    "\n"
+    "        for (pdu = smb2->waitqueue; pdu; pdu = pdu->next) {\n"
+    "                waiting++;\n"
+    "        }\n"
+    "        if (smb2->awaited > waiting) {\n"
+    "                smb2->awaited--;\n"
+    "                smb2->frame_reply = 1;\n"
+    "        } else {\n"
+    "                smb2->frame_interim = 1;\n"
+    "        }\n"
+    "}\n"
+    "\n"
+    "static int smb2_read_data(struct smb2_context *smb2, read_func func)\n",
 )
 
 # smb2_set_strict_timeout()

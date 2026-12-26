@@ -19,8 +19,7 @@ Those 80 bytes are not authenticated yet when they are looked at. All they
 decide is which of the buffers that wait for data the ciphertext goes to,
 within its size, as the header of a reply in the clear does. The reply is
 processed only after the tag of the whole has been verified: with a wrong one
-the connection closes and the READ fails. The buffer of a READ that failed may
-hold part of a reply, as it may for one in the clear.
+the connection closes, the READ fails and what was decrypted is cleared.
 
 AES-CCM wants the ciphertext in one piece and keeps the copy, and so does
 every build without OpenSSL.
@@ -104,6 +103,9 @@ p.replace(
     "              EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_AEAD_SET_TAG, 16, tag) == 1 &&\n"
     "              EVP_DecryptFinal_ex(ctx, data + outl, &outl) == 1))) {\n"
     "                rc = 0;\n"
+    "        } else if (tag != NULL) {\n"
+    "                /* nobody is to see bytes that were not authenticated */\n"
+    "                memset(data, 0, dlen);\n"
     "        }\n"
     "        EVP_CIPHER_CTX_free(ctx);\n"
     "        return rc;\n"

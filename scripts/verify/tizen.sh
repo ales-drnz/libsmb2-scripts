@@ -26,7 +26,7 @@ verify_tizen() {
     else
       fail "$name: needs glibc $newest, above Tizen 6.0's 2.30"
     fi
-    if readelf -dW "$f" | grep -Eq '\((RELR|ANDROID_RELR)\)'; then
+    if readelf -dW "$f" | grep -Eq '\((ANDROID_)?RELR\)|^ *0x0*(24|6fffe000) '; then
       fail "$name: RELR relocations, which glibc 2.30 cannot read"
     fi
     needed="$(readelf -dW "$f" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p' | sort -u | tr '\n' ' ')"

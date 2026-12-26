@@ -7,9 +7,7 @@
 smb3_encrypt_pdu() builds the sealed request in pdu->crypt: it allocated
 it with calloc(), copied every vector of the request into it, then
 encrypted it in place. For a WRITE that is the whole payload zeroed and
-copied once before it is encrypted, and the sealed copy stayed allocated
-until the reply came and the request was freed, so every WRITE in flight
-held its payload twice.
+copied once before it is encrypted.
 
 AES-GCM is a stream mode: what it puts out is as long as what it takes
 in, and the input need not be in one piece. With OpenSSL, the AES-GCM
@@ -18,10 +16,6 @@ where it is into pdu->crypt, with the transform header as additional data
 as before; only the transform header is cleared, and the buffer is not
 zeroed. AES-CCM, which needs the whole plaintext in one buffer, and every
 build without OpenSSL keep the copy.
-
-pdu->crypt is also freed as soon as the request is on the wire: nothing
-reads it once it is written (a request is never sent twice), and a WRITE
-no longer holds its sealed copy until the reply.
 
 The script is BSD-3-Clause; the code it adds to libsmb2 is distributed
 under libsmb2's LGPL-2.1-or-later.
@@ -155,18 +149,4 @@ p.replace(
     "        }\n",
 )
 
-# ── lib/socket.c — the sealed copy goes once the request is written ──────────
-p.replace(
-    "lib/socket.c",
-    "                if (pdu->out.num_done == SMB2_SPL_SIZE + spl) {\n"
-    "                        SMB2_LIST_REMOVE(&smb2->outqueue, pdu);\n",
-    "                if (pdu->out.num_done == SMB2_SPL_SIZE + spl) {\n"
-    "                        SMB2_LIST_REMOVE(&smb2->outqueue, pdu);\n"
-    "                        /* dart_smb2: written, the sealed copy is no\n"
-    "                         * longer read (see patch_seal_gcm_no_copy.py). */\n"
-    "                        free(pdu->crypt);\n"
-    "                        pdu->crypt = NULL;\n"
-    "                        pdu->crypt_len = 0;\n",
-)
-
-p.done("Patched: AES-GCM seals a request from its vectors, and the sealed copy goes once written (smb3-seal.c, socket.c)")
+p.done("Patched: AES-GCM seals a request from its vectors (smb3-seal.c)")

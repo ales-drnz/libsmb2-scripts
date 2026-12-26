@@ -4,13 +4,14 @@
 - `smb2_write_file2()` also sets the last-modified time of the file it writes, in the same round trip.
 
 **Changed**
-- The libraries are built from upstream master f48ceca (libsmb2-7.0.0-135), which now has two of the patches.
+- The libraries are built from upstream master 0419ccc, which now has three of the patches.
 - The Android libraries are about a third smaller, and those for Linux, Windows, HarmonyOS and Tizen about a quarter.
 - A large read wakes the program some 30 times for each MB instead of 700, except on Windows.
 - A large sealed read with AES-GCM is decrypted in the buffer of its caller, without a copy.
 
 **Fixed**
-- A request times out even when the server keeps sending interim replies or oplock breaks and never the answer.
+- A request times out even when the server keeps sending interim replies, oplock breaks or replies to nothing it was asked, and never the answer.
+- The times of a file can be after 19 January 2038 on 32-bit ARM too, where `tv_sec` of `struct smb2_timeval` now has 64 bits.
 - Listing the shares and copying on the server no longer leak memory when the server answers with an unexpected status.
 
 ## [0.7.6] - 25-12-2026

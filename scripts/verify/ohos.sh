@@ -33,7 +33,7 @@ verify_ohos() {
     else
       fail "$name: depends on $needed, expected libc.so only"
     fi
-    if readelf -dW "$f" | grep -Eq '\((RELR|ANDROID_RELR)\)'; then
+    if readelf -dW "$f" | grep -Eq '\((ANDROID_)?RELR\)|^ *0x0*(24|6fffe000) '; then
       fail "$name: RELR relocations, which not every OHOS loader reads"
     fi
     if readelf -VW "$f" | grep -q 'GLIBC_'; then

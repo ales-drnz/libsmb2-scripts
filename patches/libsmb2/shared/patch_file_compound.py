@@ -753,7 +753,7 @@ p.replace(
     "\n"
     "                /* a field that is 0 is left as it is */\n"
     "                memset(&fbi, 0, sizeof(struct smb2_file_basic_info));\n"
-    "                fbi.last_write_time.tv_sec = (time_t)(mtime_us / 1000000);\n"
+    "                fbi.last_write_time.tv_sec = (int64_t)(mtime_us / 1000000);\n"
     "                fbi.last_write_time.tv_usec = (long)(mtime_us % 1000000);\n"
     "\n"
     "                memset(&si_req, 0, sizeof(struct smb2_set_info_request));\n"
