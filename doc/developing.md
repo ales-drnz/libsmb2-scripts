@@ -28,6 +28,7 @@ They all edit through `patches/_patchlib.py`. A patch writes nothing unless ever
 | `patch_open_share_delete.py` | adds `smb2_open2()`, whose `SMB2_OPEN_SHARE_DELETE` lets one open share delete, for the temporary files `dart_smb2` writes and renames into place: a handle the server keeps for a connection that died no longer blocks their rename or removal |
 | `patch_opendir_compound.py` | sends the CREATE of `opendir` with two QUERY_DIRECTORY and the CLOSE in one compound, so a small directory lists in one round trip instead of four |
 | `patch_previous_session.py` | adds `smb2_set_previous_session_id()`, with which a new connection closes the session of the one that dropped, and the files it left open on the server |
+| `patch_release_buffer.py` | adds `smb2_release_buffer()`, with which the bytes `dart_smb2` returns live as long as the list that has them, also in another isolate |
 | `patch_remove_disposition.py` | removes a file with FileDispositionInformation, as Windows does, so that `unlink` fails on a directory with ksmbd too |
 | `patch_rename_replace.py` | adds `smb2_rename2()`, whose `SMB2_RENAME_REPLACE_IF_EXISTS` replaces an existing file in one step, behind `dart_smb2`'s `rename(..., overwrite: true)` |
 | `patch_scripts_release.py` | adds `smb2_scripts_release()`, which returns the release the library was built as (`LIBSMB2_RELEASE`, e.g. `"r27"`), so `dart_smb2` refuses a libsmb2 of another release or of upstream |
@@ -38,7 +39,7 @@ They all edit through `patches/_patchlib.py`. A patch writes nothing unless ever
 | `patch_signing_gmac.py` | signs with AES-GMAC on SMB 3.1.1 when the server offers it, instead of AES-CMAC |
 | `patch_tcp_keepalive.py` | turns on TCP keepalive with short times (60 s idle, 10 s apart, 3 probes), so a peer gone without a FIN is found in about 90 seconds |
 | `patch_time_64bit.py` | keeps the times of a file in 64 bits of seconds where `time_t` has 32, as on 32-bit ARM, so they can be after 19 January 2038 |
-| `patch_timeout_progress.py` | keeps a request past its timeout while bytes arrive, or leave a socket that was full, until none did for that time or the reply to a request made after the deadline came first; interim replies, oplock breaks and replies to nothing we asked do not count, whole or in part, and a server that answers nothing is found as soon as before; adds `smb2_set_strict_timeout()`, for the requests nobody waits for, which expire at their timeout all the same |
+| `patch_timeout_progress.py` | keeps a request past its timeout while bytes arrive, or leave a socket that was full, until none did for that time or the reply to a request made after the deadline came first; interim replies, oplock breaks and replies to nothing we asked do not count, whole, in part or padded, and a server that answers nothing is found as soon as before; adds `smb2_set_strict_timeout()`, for the requests nobody waits for, which expire at their timeout all the same |
 | `patch_utimes.py` | adds `smb2_utimes()`, behind `dart_smb2`'s `setFileTimes` |
 | `patch_wait_abort.py` | adds `smb2_set_interrupt_fd()`, which ends the sync call in progress from another thread and keeps the connection up, its requests left to complete as orphans |
 

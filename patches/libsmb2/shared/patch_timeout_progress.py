@@ -17,7 +17,7 @@ that was full. It times out once nothing moved for its timeout, or once the
 reply to a request made after its deadline came first: other traffic does
 not keep alive a request the server will never answer. Nor do interim
 replies (STATUS_PENDING), oplock breaks and replies to nothing we asked: a
-server could send them for ever, whole or cut in two. The late reply to a
+server could send them for ever, whole, cut in two or padded. The late reply to a
 request that has timed out counts, once each. A silent server is found as
 soon as before.
 
@@ -482,7 +482,8 @@ p.replace(
     "                smb2->leaving = 0;\n"
     "                smb2->awaited = 0;\n"
     "                smb2->frame_interim = 0;\n"
-    "                smb2->frame_reply = 0;\n",
+    "                smb2->frame_reply = 0;\n"
+    "                smb2->padded = 0;\n",
 )
 
 # ── what the API promises ────────────────────────────────────────────────────
@@ -507,7 +508,8 @@ p.replace(
     "        time_t frame_io;\n"
     "        uint32_t awaited;  /* requests sent less the replies that came */\n"
     "        uint8_t frame_interim:1;\n"
-    "        uint8_t frame_reply:1;\n",
+    "        uint8_t frame_reply:1;\n"
+    "        uint8_t padded:1;  /* the last large frame had no reply */\n",
 )
 p.replace(
     "lib/socket.c",
@@ -543,6 +545,13 @@ p.replace(
     "\n"
     "                        smb2_free_iovector(smb2, &smb2->in);\n",
     "                        smb2->recv_state = SMB2_RECV_SPL;\n"
+    "                        /* spl is less the transform header here */\n"
+    "                        if (smb2->frame_reply) {\n"
+    "                                smb2->padded = 0;\n"
+    "                        } else if (smb2->frame_interim &&\n"
+    "                                   smb2->spl > 1024 - 52) {\n"
+    "                                smb2->padded = 1;\n"
+    "                        }\n"
     "                        smb2->spl = 0;\n"
     "                        /* A server can send these for ever and answer\n"
     "                         * nothing: as if the last frame had not come */\n"
@@ -563,7 +572,8 @@ p.replace(
     "/*\n"
     " * last_io, less a frame of which only a part is here and nothing says yet\n"
     " * that it answers a request. A sealed one does not tell before it is whole:\n"
-    " * a small one crosses any link at once, so it is not waited for.\n"
+    " * a small one crosses any link at once, so it is not waited for. Nor is a\n"
+    " * large one after another that turned out to be padding, until a reply.\n"
     " */\n"
     "static time_t\n"
     "smb2_last_progress(struct smb2_context *smb2)\n"
@@ -571,8 +581,9 @@ p.replace(
     "        if (smb2->in.num_done == 0 || smb2->frame_reply) {\n"
     "                return smb2->last_io;\n"
     "        }\n"
-    "        if (smb2->spl > 1024 && (smb2->recv_state == SMB2_RECV_TRFM ||\n"
-    "                                 smb2->recv_state == SMB2_RECV_TRFM_HEAD)) {\n"
+    "        if (smb2->spl > 1024 && !smb2->padded &&\n"
+    "            (smb2->recv_state == SMB2_RECV_TRFM ||\n"
+    "             smb2->recv_state == SMB2_RECV_TRFM_HEAD)) {\n"
     "                return smb2->last_io;\n"
     "        }\n"
     "        return smb2->frame_io;\n"

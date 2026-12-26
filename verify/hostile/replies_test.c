@@ -66,16 +66,19 @@ static void plain_reply(uint8_t *p, uint64_t mid, uint32_t n)
         memset(p + 80, 'D', n);
 }
 
-/* That reply, sealed, sent whole. */
-static void reply(int fd, uint64_t mid, uint32_t n, int bad_tag)
+/* At b, the frame of the plain bytes at from, sealed or not: its length. */
+static uint32_t frame_of(uint8_t *b, const uint8_t *from, uint32_t plain, int seal, int bad_tag)
 {
-        uint32_t plain = 80 + n, frame = 52 + plain;
-        uint8_t *b = calloc(1, 4 + frame), *th = b + 4, *p = th + 52;
-        EVP_CIPHER_CTX *ctx = EVP_CIPHER_CTX_new();
+        uint32_t frame = (seal ? 52 : 0) + plain;
+        uint8_t *th = b + 4, *p = b + 4 + frame - plain;
+        EVP_CIPHER_CTX *ctx;
         int l;
 
-        b[1] = frame >> 16; b[2] = frame >> 8; b[3] = frame;
-        plain_reply(p, mid, n);
+        b[0] = 0; b[1] = frame >> 16; b[2] = frame >> 8; b[3] = frame;
+        memcpy(p, from, plain);
+        if (!seal) return 4 + frame;
+        ctx = EVP_CIPHER_CTX_new();
+        memset(th, 0, 52);
         memcpy(th, "\xfdSMB", 4);
         memset(th + 20, 7, 12);
         put(th + 36, plain, 4);
@@ -88,7 +91,19 @@ static void reply(int fd, uint64_t mid, uint32_t n, int bad_tag)
             !EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_AEAD_GET_TAG, 16, th + 4)) abort();
         EVP_CIPHER_CTX_free(ctx);
         if (bad_tag) th[4] ^= 1;
-        if (write(fd, b, 4 + frame) != 4 + (ssize_t)frame) abort();
+        return 4 + frame;
+}
+
+/* The reply of n bytes to message mid, sealed, sent whole. */
+static void reply(int fd, uint64_t mid, uint32_t n, int bad_tag)
+{
+        uint8_t *p = calloc(1, 80 + n), *b = malloc(136 + n);
+        uint32_t len;
+
+        plain_reply(p, mid, n);
+        len = frame_of(b, p, 80 + n, 1, bad_tag);
+        if (write(fd, b, len) != (ssize_t)len) abort();
+        free(p);
         free(b);
 }
 
@@ -143,12 +158,13 @@ static int turn(struct smb2_context *smb2)
 
 /* A READ times out, and its reply comes all the same, over three seconds:
  * the READ behind it, with a timeout of one, waits. */
-static int late(void)
+static int late(int seal)
 {
         int server, i, rc = 0, wrong;
-        struct smb2_context *smb2 = client(&server, 0);
-        uint8_t *buf = calloc(2, SMALL), *wire = calloc(2, 84 + SMALL);
-        const int frame = 84 + SMALL;
+        struct smb2_context *smb2 = client(&server, seal);
+        const int frame = 84 + SMALL + (seal ? 52 : 0);
+        uint8_t *buf = calloc(2, SMALL), *wire = calloc(2, frame);
+        uint8_t *plain = calloc(1, 80 + SMALL);
         uint64_t mid[2];
 
         smb2_set_timeout(smb2, 1);
@@ -156,10 +172,8 @@ static int late(void)
         for (i = 0; i < 50 && rc == 0 && !answered; i++) rc = turn(smb2);
         mid[1] = ask(smb2, buf + SMALL, SMALL, 1)->header.message_id;
         for (i = 0; i < 2; i++) {
-                uint8_t *b = wire + i * frame;
-
-                b[2] = (80 + SMALL) >> 8; b[3] = (80 + SMALL) & 0xff;
-                plain_reply(b + 4, mid[i], SMALL);
+                plain_reply(plain, mid[i], SMALL);
+                frame_of(wire + i * frame, plain, 80 + SMALL, seal, 0);
         }
         for (i = 0; i < 30 && rc == 0; i++) {
                 if (write(server, wire + i * (frame / 30), frame / 30) < 0) abort();
@@ -170,11 +184,44 @@ static int late(void)
         if (write(server, wire + i, 2 * frame - i) < 0) abort();
         for (i = 0; i < 50 && rc == 0 && answered < 2; i++) rc = turn(smb2);
         wrong = rc || status[0] == 0 || status[1] != 0 || buf[SMALL] != 'D';
-        printf("%s a late reply over 3 s: service %d, status %#x, then %#x\n",
-               wrong ? "FAIL" : "ok  ", rc, status[0], status[1]);
+        printf("%s a late reply over 3 s%s: service %d, status %#x, then %#x\n",
+               wrong ? "FAIL" : "ok  ", seal ? ", sealed" : "", rc, status[0], status[1]);
         smb2_destroy_context(smb2);
         close(server);
+        free(plain);
         free(buf);
+        free(wire);
+        return wrong;
+}
+
+/* "Wait" for ever, in frames of n bytes, each write ending in the middle of
+ * the next: a READ with a timeout of one second must not wait for them. */
+static int padded_interim(uint32_t n)
+{
+        int server, i, rc = 0, wrong;
+        struct smb2_context *smb2 = client(&server, 1);
+        uint8_t buf[100], *plain = calloc(1, n), *wire = calloc(1, 56 + n);
+        uint32_t len;
+
+        smb2_set_timeout(smb2, 1);
+        plain_reply(plain, ask(smb2, buf, sizeof(buf), 0)->header.message_id, 0);
+        put(plain + 8, SMB2_STATUS_PENDING, 4);
+        put(plain + 16, SMB2_FLAGS_SERVER_TO_REDIR | SMB2_FLAGS_ASYNC_COMMAND, 4);
+        len = frame_of(wire, plain, n, 1, 0);
+        while (rc == 0 && smb2->outqueue) rc = smb2_service(smb2, POLLOUT);
+        if (write(server, wire, len / 2) < 0) abort();
+        for (i = 0; i < 25 && rc == 0 && !answered; i++) {
+                usleep(200000);
+                rc = turn(smb2);
+                if (write(server, wire + len / 2, len - len / 2) < 0 ||
+                    write(server, wire, len / 2) < 0) abort();
+        }
+        wrong = rc || !answered || status[0] == 0;
+        printf("%s \"wait\" for ever in %u bytes: service %d, status %#x after %d ms\n",
+               wrong ? "FAIL" : "ok  ", n, rc, status[0], i * 200);
+        smb2_destroy_context(smb2);
+        close(server);
+        free(plain);
         free(wire);
         return wrong;
 }
@@ -293,7 +340,10 @@ int main(void)
         bad += run("a part of the large one", 1, SMALL, 0, 1);
         bad += run("more than the small one asked for", 0, LARGE, 0, 0);
         bad += run("a wrong tag", 1, LARGE, 1, 0);
-        bad += late();
+        bad += late(0);
+        bad += late(1);
+        bad += padded_interim(100);
+        bad += padded_interim(2000);
         bad += left_over();
         bad += below_threshold();
         return bad != 0;

@@ -36,4 +36,14 @@ p.replace(
     "                tv->tv_sec = -(int64_t)((epoch",
 )
 
+# Every build checks it, those for 32 bits too.
+p.replace(
+    "lib/timestamps.c",
+    "#include \"libsmb2-private.h\"\n",
+    "#include \"libsmb2-private.h\"\n"
+    "\n"
+    "typedef char smb2_seconds_have_64_bits[\n"
+    "        sizeof(((struct smb2_timeval *)0)->tv_sec) == 8 ? 1 : -1];\n",
+)
+
 p.done("Patched struct smb2_timeval: 64 bits of seconds (smb2.h, timestamps.c)")

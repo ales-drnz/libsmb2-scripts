@@ -2,10 +2,11 @@
 
 **Added**
 - `smb2_write_file2()` also sets the last-modified time of the file it writes, in the same round trip.
+- `smb2_release_buffer()` frees a buffer from the finalizer of a Dart list that has gone to another isolate.
 
 **Changed**
 - The libraries are built from upstream master 0419ccc, which now has three of the patches.
-- The Android libraries are about a third smaller, and those for Linux, Windows, HarmonyOS and Tizen about a quarter.
+- The Android libraries are a quarter to a third smaller, and those for Linux, Windows, HarmonyOS and Tizen a fifth to a quarter.
 - A large read wakes the program some 30 times for each MB instead of 700, except on Windows.
 - A large sealed read with AES-GCM is decrypted in the buffer of its caller, without a copy.
 
