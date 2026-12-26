@@ -14,7 +14,7 @@ They all edit through `patches/_patchlib.py`. A patch writes nothing unless ever
 
 | Patch | What it does |
 | :--- | :--- |
-| `patch_alloc_failures.py` | an open with a lease and the NTLMSSP logon fail cleanly when memory runs out, and a `QUERY_INFO` or reparse point reply that cannot be decoded no longer leaks its output |
+| `patch_alloc_failures.py` | an open with a lease and the NTLMSSP logon fail cleanly when memory runs out |
 | `patch_batch.py` | adds `smb2_batch()`, which keeps many removals, new directories or server-side copies of small files in flight on one connection, each with its own result, for the trees `dart_smb2` copies and removes |
 | `patch_cipher_order.py` | offers AES-128-GCM ahead of AES-256-GCM on SMB 3.1.1, for a server that takes the client's first cipher |
 | `patch_closed_socket_events.py` | the `change_events` callback is no longer called for a socket that is closed |
@@ -24,7 +24,6 @@ They all edit through `patches/_patchlib.py`. A patch writes nothing unless ever
 | `patch_guest_after_password.py` | refuses a logon with a password that the server makes guest or null, as Windows does |
 | `patch_ksmbd_error_signature.py` | accepts the signature ksmbd puts on a READ or TREE_CONNECT error over the wrong bytes once it verifies over those bytes, so the status reaches the caller; nothing is accepted unsigned |
 | `patch_late_create.py` | a file or directory opened by a reply that comes after the timeout is closed, where its handle stayed open until the connection closed |
-| `patch_no_sigpipe.py` | sending to a server that has closed the connection fails with `EPIPE` instead of raising `SIGPIPE` |
 | `patch_read_turns.py` | `smb2_service()` returns after 1 MiB of replies, so the event loop has its turn while they keep coming |
 | `patch_windows_full_socket.py` | on Windows, a write to a socket whose buffer is full waits instead of failing the connection |
 | `patch_open_share_delete.py` | adds `smb2_open2()`, whose `SMB2_OPEN_SHARE_DELETE` lets one open share delete, for the temporary files `dart_smb2` writes and renames into place: a handle the server keeps for a connection that died no longer blocks their rename or removal |
@@ -32,14 +31,13 @@ They all edit through `patches/_patchlib.py`. A patch writes nothing unless ever
 | `patch_previous_session.py` | adds `smb2_set_previous_session_id()`, with which a new connection closes the session of the one that dropped, and the files it left open on the server |
 | `patch_remove_disposition.py` | removes a file with FileDispositionInformation, as Windows does, so that `unlink` fails on a directory with ksmbd too |
 | `patch_rename_replace.py` | adds `smb2_rename2()`, whose `SMB2_RENAME_REPLACE_IF_EXISTS` replaces an existing file in one step, behind `dart_smb2`'s `rename(..., overwrite: true)` |
-| `patch_reply_output.py` | `stat`, `fstat`, `statvfs` and `readlink` free the output of a reply that is an error to them, which a server could make them leak every time |
-| `patch_scripts_release.py` | adds `smb2_scripts_release()`, which returns the release the library was built as (`LIBSMB2_RELEASE`, e.g. `"r26"`), so `dart_smb2` refuses a libsmb2 of another release or of upstream |
+| `patch_scripts_release.py` | adds `smb2_scripts_release()`, which returns the release the library was built as (`LIBSMB2_RELEASE`, e.g. `"r27"`), so `dart_smb2` refuses a libsmb2 of another release or of upstream |
 | `patch_seal_gcm_no_copy.py` | seals a request with AES-GCM straight from its buffers, without zeroing and copying it first, and frees the sealed copy once it is sent |
 | `patch_session_setup_signed.py` | requires a signed final session setup reply on SMB 3.1.1 for a session that is not guest or null, and compares signatures in constant time |
 | `patch_session_signature_failure.py` | the connection is closed when the signature of the session cannot be computed |
 | `patch_signing_gmac.py` | signs with AES-GMAC on SMB 3.1.1 when the server offers it, instead of AES-CMAC |
 | `patch_tcp_keepalive.py` | turns on TCP keepalive with short times (60 s idle, 10 s apart, 3 probes), so a peer gone without a FIN is found in about 90 seconds |
-| `patch_timeout_progress.py` | keeps a request past its timeout while bytes arrive, or leave a socket that was full, until none did for that time or the reply to a request made after the deadline came first; a server that answers nothing is found as soon as before; adds `smb2_set_strict_timeout()`, for the requests nobody waits for, which expire at their timeout all the same |
+| `patch_timeout_progress.py` | keeps a request past its timeout while bytes arrive, or leave a socket that was full, until none did for that time or the reply to a request made after the deadline came first; interim replies and oplock breaks do not count, and a server that answers nothing is found as soon as before; adds `smb2_set_strict_timeout()`, for the requests nobody waits for, which expire at their timeout all the same |
 | `patch_utimes.py` | adds `smb2_utimes()`, behind `dart_smb2`'s `setFileTimes` |
 | `patch_wait_abort.py` | adds `smb2_set_interrupt_fd()`, which ends the sync call in progress from another thread and keeps the connection up, its requests left to complete as orphans |
 

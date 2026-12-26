@@ -81,6 +81,7 @@ p.replace(
 p.replace(
     "lib/socket.c",
     "        set_nonblocking(fd);\n"
+    "        set_nosigpipe(fd);\n"
     "#ifdef HAVE_LIBQUIC\n"
     "        if (!smb2->quic)\n"
     "#endif\n"
@@ -88,6 +89,7 @@ p.replace(
     "#if 0 == CONFIGURE_OPTION_TCP_LINGER\n"
     "        setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, (const void*)&yes, sizeof yes);\n",
     "        set_nonblocking(fd);\n"
+    "        set_nosigpipe(fd);\n"
     "#ifdef HAVE_LIBQUIC\n"
     "        if (!smb2->quic)\n"
     "#endif\n"

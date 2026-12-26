@@ -19,7 +19,7 @@ They export libsmb2's public API (`lib/libsmb2.syms`) and nothing else, and are 
 
 ### The release inside
 
-`smb2_scripts_release()` returns the release a library was built as (`"r26"`), the same string on every platform. `dart_smb2` refuses a libsmb2 that names another release or lacks the call.
+`smb2_scripts_release()` returns the release a library was built as (`"r27"`), the same string on every platform. `dart_smb2` refuses a libsmb2 that names another release or lacks the call.
 
 ### OpenSSL inside
 
@@ -70,10 +70,10 @@ The Apple libraries give the same bytes only for the same Xcode. Each slice reco
 
 ```bash
 # a published release
-tool/update_libsmb2.sh r26
+tool/update_libsmb2.sh r27
 
 # before publishing it
-tool/update_libsmb2.sh r26 path/to/manifest.json
+tool/update_libsmb2.sh r27 path/to/manifest.json
 ```
 
 It writes the release and the hashes from `manifest.json` into the hook.

@@ -78,7 +78,7 @@ func readPins(scriptsRoot string) map[string]string {
 			pins[p.pin] = p.before + f[1]
 		}
 	}
-	// 7.0.0+git20261223.994bc15 is a commit of master.
+	// 7.0.0+git20261226.f48ceca is a commit of master.
 	if _, git, ok := strings.Cut(pins["LIBSMB2_VERSION"], "+git"); ok {
 		if _, commit, ok := strings.Cut(git, "."); ok {
 			pins["LIBSMB2_VERSION"] = "master " + commit

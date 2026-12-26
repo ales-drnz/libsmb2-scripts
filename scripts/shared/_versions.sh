@@ -9,10 +9,11 @@
 # it directly.
 
 # ── libsmb2 ──────────────────────────────────────────────────────────────────
-# Pinned to upstream master at 2026-12-23 (libsmb2-7.0.0-131-g994bc15).
-# Since the previous release's pin (cd6862a) upstream took the patch that
-# sends ECHO outside the session (994bc15, and cceea9c for libsmb2's own
-# server); nothing else changed. An anonymous session is opened only without
+# Pinned to upstream master at 2026-12-26 (libsmb2-7.0.0-135-gf48ceca).
+# Since the previous release's pin (994bc15) upstream took the patches that
+# free the output of a reply that is an error to the call (84d7294, with
+# 730e8a0 and c3cf89d for the share list, the server-side copy and symlink)
+# and that do not raise SIGPIPE (f48ceca); nothing else changed. An anonymous session is opened only without
 # a user name (e6a87a6): a name with no password is a logon with an empty
 # password.
 #
@@ -30,16 +31,16 @@
 # On bump: update LIBSMB2_COMMIT + LIBSMB2_TARBALL_SHA256 (sha256sum of the
 # GitHub codeload tarball), re-run every patch (they fail loudly if an anchor
 # drifted), and rebuild all platforms.
-export LIBSMB2_COMMIT="${LIBSMB2_COMMIT:-994bc153788935882a3079ca2dfc355312d37aba}"
-export LIBSMB2_TARBALL_SHA256="${LIBSMB2_TARBALL_SHA256:-c1d1c363eb3e06fde559088afcc56a8bd59e21f968d4e2781b67f6e8b06e7df4}"
+export LIBSMB2_COMMIT="${LIBSMB2_COMMIT:-f48ceca3184ad718a9db20d98266678adc9dcd80}"
+export LIBSMB2_TARBALL_SHA256="${LIBSMB2_TARBALL_SHA256:-b5d5af394e1f3f4129c91b3da527c8047a6eb766b3a432117fd60a7109f05a79}"
 
 # Human-readable marker of what the commit is (informational only —
 # the commit hash above is what the build actually uses).
-export LIBSMB2_VERSION="${LIBSMB2_VERSION:-7.0.0+git20261223.994bc15}"
+export LIBSMB2_VERSION="${LIBSMB2_VERSION:-7.0.0+git20261226.f48ceca}"
 
 # Numeric form for Apple bundle versions (CFBundleShortVersionString):
-# `git describe` of the pin is libsmb2-7.0.0-131-g994bc15.
-export LIBSMB2_BUNDLE_VERSION="${LIBSMB2_BUNDLE_VERSION:-7.0.131}"
+# `git describe` of the pin is libsmb2-7.0.0-135-gf48ceca.
+export LIBSMB2_BUNDLE_VERSION="${LIBSMB2_BUNDLE_VERSION:-7.0.135}"
 
 # ── OpenSSL ──────────────────────────────────────────────────────────────────
 # libcrypto for libsmb2's signing and sealing (AES-128/256-GCM, AES-128-CCM,
@@ -61,6 +62,6 @@ export NDK_VERSION="${NDK_VERSION:-28.2.13676358}"
 # Tag suffix of the GitHub release the binaries are published under
 # (libsmb2-<release> on github.com/ales-drnz/dart_smb2). Recorded in
 # manifest.json, and baked into every library by patch_scripts_release.py:
-# smb2_scripts_release() returns it ("r26"), and dart_smb2 refuses a libsmb2
+# smb2_scripts_release() returns it ("r27"), and dart_smb2 refuses a libsmb2
 # that names another release.
-export LIBSMB2_RELEASE="${LIBSMB2_RELEASE:-r26}"
+export LIBSMB2_RELEASE="${LIBSMB2_RELEASE:-r27}"

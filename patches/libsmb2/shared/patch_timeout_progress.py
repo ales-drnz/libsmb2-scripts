@@ -15,8 +15,9 @@ their way out.
 Past its deadline a request now waits while bytes arrive, or leave a socket
 that was full. It times out once nothing moved for its timeout, or once the
 reply to a request made after its deadline came first: other traffic does
-not keep alive a request the server will never answer. A silent server is
-found as soon as before.
+not keep alive a request the server will never answer. Nor do interim
+replies (STATUS_PENDING) and oplock breaks, which answer nothing: a server
+could send them for ever. A silent server is found as soon as before.
 
 The socket's buffer can hold a request for longer than the timeout too.
 Where the system tells how much of it the peer has (Linux and Android
@@ -368,13 +369,15 @@ p.replace(
 )
 p.replace(
     "lib/socket.c",
-    "        return 0;\n"
+    "        return writev(fd, iov, niov);\n"
+    "#endif\n"
     "}\n"
     "\n"
     "int\n"
     "smb2_write_to_socket(struct smb2_context *smb2)\n"
     "{\n",
-    "        return 0;\n"
+    "        return writev(fd, iov, niov);\n"
+    "#endif\n"
     "}\n"
     "\n"
     "/* Bytes written to the socket that the peer has not acknowledged, or -1\n"
@@ -487,6 +490,64 @@ p.replace(
     " * was full: until none did for that time, or the reply to a command queued\n"
     " * after it had expired came first.\n"
     " * If you use timeouts",
+)
+
+# ── interim replies and oplock breaks are not progress ───────────────────────
+p.replace(
+    "include/libsmb2-private.h",
+    "        time_t last_io;\n",
+    "        time_t last_io;\n"
+    "        /* last_io without the frame being read, and what that frame has: an\n"
+    "         * interim reply or an oplock break, a reply to a request */\n"
+    "        time_t frame_io;\n"
+    "        uint8_t frame_interim:1;\n"
+    "        uint8_t frame_reply:1;\n",
+)
+p.replace(
+    "lib/socket.c",
+    "                        smb2->last_io = time(NULL);\n"
+    "                }\n"
+    "                pdu->out.num_done += (size_t)count;\n",
+    "                        smb2->last_io = time(NULL);\n"
+    "                        smb2->frame_io = smb2->last_io;\n"
+    "                }\n"
+    "                pdu->out.num_done += (size_t)count;\n",
+)
+p.replace(
+    "lib/socket.c",
+    "                if (smb2->hdr.status == SMB2_STATUS_PENDING) {\n",
+    "                if (smb2->hdr.status == SMB2_STATUS_PENDING) {\n"
+    "                        smb2->frame_interim = 1;\n",
+)
+p.replace(
+    "lib/socket.c",
+    "                                        smb2->newest_answered = pdu->created;\n"
+    "                                }\n"
+    "                        } else {\n",
+    "                                        smb2->newest_answered = pdu->created;\n"
+    "                                }\n"
+    "                                smb2->frame_reply = 1;\n"
+    "                        } else {\n"
+    "                                smb2->frame_interim = 1;\n",
+)
+p.replace(
+    "lib/socket.c",
+    "                        smb2->recv_state = SMB2_RECV_SPL;\n"
+    "                        smb2->spl = 0;\n"
+    "\n"
+    "                        smb2_free_iovector(smb2, &smb2->in);\n",
+    "                        smb2->recv_state = SMB2_RECV_SPL;\n"
+    "                        smb2->spl = 0;\n"
+    "                        /* A server can send these for ever and answer\n"
+    "                         * nothing: as if the last frame had not come */\n"
+    "                        if (smb2->frame_interim && !smb2->frame_reply) {\n"
+    "                                smb2->last_io = smb2->frame_io;\n"
+    "                        }\n"
+    "                        smb2->frame_io = smb2->last_io;\n"
+    "                        smb2->frame_interim = 0;\n"
+    "                        smb2->frame_reply = 0;\n"
+    "\n"
+    "                        smb2_free_iovector(smb2, &smb2->in);\n",
 )
 
 # smb2_set_strict_timeout()

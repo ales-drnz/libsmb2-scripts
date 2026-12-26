@@ -1,3 +1,12 @@
+## [0.7.7] - 26-12-2026
+
+**Changed**
+- The libraries are built from upstream master f48ceca (libsmb2-7.0.0-135), which now has two of the patches.
+
+**Fixed**
+- A request times out even when the server keeps sending interim replies or oplock breaks and never the answer.
+- Listing the shares and copying on the server no longer leak memory when the server answers with an unexpected status.
+
 ## [0.7.6] - 25-12-2026
 
 **Added**

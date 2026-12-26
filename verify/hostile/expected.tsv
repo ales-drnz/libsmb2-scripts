@@ -981,6 +981,10 @@ slow_open_read	accepted
 slow_batch	accepted
 slow_then_stall	timeout
 unanswered_read	timeout
+interim_forever	timeout
+interim_forever_read	timeout
+breaks_forever	timeout
+slow_after_interim	accepted
 wh_none	accepted
 wh_write_fails	clean-error
 wh_write_short	clean-error

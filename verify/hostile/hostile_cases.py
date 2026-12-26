@@ -1519,6 +1519,23 @@ C('slow_then_stall', 'd', CREATE, group=Y, wall=30,
   desc='opendir compound: six pieces of the reply over 2.4 s, then silence')
 C('unanswered_read', 'oZ', READ, group=Y, wall=30, frame=lambda p, c, parts, i: ([], None),
   desc='a read is never answered, the echoes after it are')
+# Bytes that answer nothing do not keep a request alive: 30 s of them, one
+# every half second, and the call ends at its timeout.
+C('interim_forever', 'e', ECHO, group=Y, wall=10,
+  frame=lambda p, c, parts, i: ([nb(pend(c, Req(parts[i]), ERRBODY)), 0.5] * 60, 'stall'),
+  desc='an echo gets an interim reply every half second and never the final one')
+C('interim_forever_read', 'oZ', READ, group=Y, wall=10,
+  frame=lambda p, c, parts, i: ([nb(pend(c, Req(parts[i]), ERRBODY)), 0.5] * 60, 'stall'),
+  desc='a read gets an interim reply every half second and never the final one')
+C('breaks_forever', 'e', ECHO, group=Y, wall=10,
+  frame=lambda p, c, parts, i: (
+      [nb(hdr(c, OPLOCK_BREAK, -1) + struct.pack('<HBBI16s', 24, 0, 0, 0, b'F' * 16)), 0.5] * 60,
+      'stall'),
+  desc='an echo is never answered, an oplock break comes every half second')
+C('slow_after_interim', 'R', CREATE, nth=4, group=Y, wall=30,
+  frame=lambda p, c, parts, i: ([nb(pend(c, Req(parts[i]), ERRBODY)), 0.5]
+                                + drip()(p, c, parts, i)[0], None),
+  desc='read_file of 300000: an interim reply, then the reply in 10 pieces over 4 s')
 
 
 # SMB2_WRITE_FILE_WHOLE (harness op H): what the failed write left is removed
