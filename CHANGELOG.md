@@ -11,6 +11,7 @@
 
 **Fixed**
 - A connection that asks for encryption fails with `-EACCES` when the server offers none, instead of being lost at the first request.
+- `smb2_batch()` reports a copy that the server ends with `END_OF_FILE` as failed, not as made.
 
 ## [0.7.7] - 27-12-2026
 

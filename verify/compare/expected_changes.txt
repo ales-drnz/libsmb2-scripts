@@ -10,3 +10,4 @@ r27 hostile/interim_forever_read  # the same
 r27 hostile/breaks_forever  # the same, with oplock breaks
 r27 hostile/interim_straddles  # the same, with interim replies cut in two
 r27 hostile/unknown_forever  # the same, with replies to nothing it asked
+r28 hostile/bt_chunks_eof  # a copy the server ends early is no longer a success
