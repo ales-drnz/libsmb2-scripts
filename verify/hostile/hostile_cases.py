@@ -1142,6 +1142,17 @@ for nm, kw in NC:
     C('negctx_' + nm, 'dsorwc', NEGOTIATE, nctx(**kw), ver=0x0311, group=X,
       desc='3.1.1 negotiate contexts: ' + nm.replace('_', ' '))
 
+# ── encryption asked for (harness ops S and V; patch_seal_unsupported.py) ────
+for nm, op, ver, kw in (
+        ('off_300', 'S', 0x0300, dict()), ('off_302', 'S', 0x0302, dict()),
+        ('off_311', 'S', 0x0311, dict(contexts=[PRE])),
+        ('no_common_cipher', 'S', 0x0311, dict(contexts=[PRE, (2, struct.pack('<HH', 1, 0))])),
+        ('offered_302', 'V', 0x0302, dict(caps=0x47)),
+        # the capability has no meaning there, and servers leave it out
+        ('offered_311', 'V', 0x0311, dict())):
+    C('seal_' + nm, op, NEGOTIATE, ng(**kw), ver=ver, group='seal',
+      desc='encryption asked for: ' + nm.replace('_', ' '))
+
 # ── SESSION_SETUP ───────────────────────────────────────────────────────────
 A = 'session-setup'
 

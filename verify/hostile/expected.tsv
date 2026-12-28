@@ -780,6 +780,12 @@ negctx_compression_ctx_garbage	accepted
 negctx_netname_ctx_60000	accepted
 negctx_rdma_transport_ctx_empty	accepted
 negctx_500_contexts	clean-error
+seal_off_300	clean-error
+seal_off_302	clean-error
+seal_off_311	clean-error
+seal_no_common_cipher	clean-error
+seal_offered_302	clean-error
+seal_offered_311	clean-error
 ntlm_challenge_cut_4	clean-error
 ntlm_challenge_cut_8	clean-error
 ntlm_challenge_cut_11	clean-error

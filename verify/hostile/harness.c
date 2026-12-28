@@ -34,10 +34,14 @@
  *   T two reads whose replies have come when poll() tells that the server
  *     has closed (POLLIN with POLLHUP); aborts when they are not given
  *   G as T, with a connection reset (POLLIN with POLLERR)
+ *   S a connect of its own that asks for encryption, to a server that offers
+ *     none; aborts unless it is refused with -EACCES for that
+ *   V as S, to a server that offers it; aborts when it is refused for that
  * Exit code 0 whenever the library returned (errors are printed);
  * sanitizer reports abort the process.
  */
 #define _GNU_SOURCE
+#include <errno.h>
 #include <fcntl.h>
 #include <inttypes.h>
 #include <poll.h>
@@ -89,6 +93,25 @@ static int arrived(struct smb2_context *smb2, struct smb2fh *fh, int revents)
                 abort();
         }
         return 0;
+}
+
+static struct smb2_context *ctx_new(void);
+
+/* A connect that asks for encryption: whether it was refused as the server
+ * offers none has to be [refused]. */
+static int sealed(int refused)
+{
+        struct smb2_context *smb2 = ctx_new();
+        int rc, none;
+
+        smb2_set_seal(smb2, 1);
+        rc = smb2_connect_share(smb2, host, share, NULL);
+        none = strstr(smb2_get_error(smb2), "offers no encryption") != NULL;
+        printf("  sealed rc=%d %s\n", rc, rc < 0 ? smb2_get_error(smb2) : "");
+        fflush(stdout);
+        if (none != refused || (refused && rc != -EACCES)) abort();
+        smb2_destroy_context(smb2);
+        return rc;
 }
 
 static struct smb2_context *ctx_new(void)
@@ -604,6 +627,10 @@ int main(int argc, char **argv)
                         if (!fh) break;
                         rc = arrived(smb2, fh, POLLIN | (*p == 'T' ? POLLHUP : POLLERR));
                         R("arrived", rc);
+                        break;
+                case 'S':
+                case 'V':
+                        sealed(*p == 'S');
                         break;
                 case 'K': {
                         pthread_t th;

@@ -31,9 +31,10 @@ They all edit through `patches/_patchlib.py`. A patch writes nothing unless ever
 | `patch_release_buffer.py` | adds `smb2_release_buffer()`, with which the bytes `dart_smb2` returns live as long as the list that has them, also in another isolate |
 | `patch_remove_disposition.py` | removes a file with FileDispositionInformation, as Windows does, so that `unlink` fails on a directory with ksmbd too |
 | `patch_rename_replace.py` | adds `smb2_rename2()`, whose `SMB2_RENAME_REPLACE_IF_EXISTS` replaces an existing file in one step, behind `dart_smb2`'s `rename(..., overwrite: true)` |
-| `patch_scripts_release.py` | adds `smb2_scripts_release()`, which returns the release the library was built as (`LIBSMB2_RELEASE`, e.g. `"r27"`), so `dart_smb2` refuses a libsmb2 of another release or of upstream |
+| `patch_scripts_release.py` | adds `smb2_scripts_release()`, which returns the release the library was built as (`LIBSMB2_RELEASE`, e.g. `"r28"`), so `dart_smb2` refuses a libsmb2 of another release or of upstream |
 | `patch_seal_gcm_no_copy.py` | seals a request with AES-GCM straight from its buffers, without zeroing and copying it first, and frees the sealed copy once it is sent |
 | `patch_seal_read_in_place.py` | receives a large sealed READ with AES-GCM in the buffer of its caller and decrypts it there, where it was received apart and copied; the buffer is cleared when the tag is wrong |
+| `patch_seal_unsupported.py` | refuses a connection that asked for encryption when the server offers none, with a message that says so, instead of losing it at the first sealed request |
 | `patch_session_setup_signed.py` | requires a signed final session setup reply on SMB 3.1.1 for a session that is not guest or null, and compares signatures in constant time |
 | `patch_session_signature_failure.py` | the connection is closed when the signature of the session cannot be computed |
 | `patch_signing_gmac.py` | signs with AES-GMAC on SMB 3.1.1 when the server offers it, instead of AES-CMAC |
