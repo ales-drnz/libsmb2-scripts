@@ -5,8 +5,6 @@
 
 **Changed**
 - A directory listing of 100 entries or more uses about a third less CPU in `dart_smb2`.
-
-**Removed**
 - The `change_events` callback can again be called for a socket that is closed, as in upstream.
 
 **Fixed**
