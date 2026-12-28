@@ -95,12 +95,6 @@ class Patch:
             )
         self.files[relpath] = content.replace(old, new)
 
-    def insert_at(self, relpath, offset, text):
-        """Insert `text` at `offset` of text(relpath), for an anchor that
-        replace() cannot express; the script finds and checks the place."""
-        content = self._load(relpath)
-        self.files[relpath] = content[:offset] + text + content[offset:]
-
     def append(self, relpath, text):
         """Add `text` at the end of the file."""
         self.files[relpath] = self._load(relpath) + text

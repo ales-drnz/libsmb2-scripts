@@ -6,7 +6,6 @@
 # Context lifecycle and settings
 smb2_init_context
 smb2_destroy_context
-smb2_set_user
 smb2_set_password
 smb2_set_domain
 smb2_set_seal
@@ -46,7 +45,6 @@ smb2_close
 smb2_pread
 smb2_pwrite
 smb2_fsync
-smb2_fstat
 smb2_lseek
 smb2_ftruncate
 smb2_stat

@@ -16,8 +16,8 @@ They all edit through `patches/_patchlib.py`. A patch writes nothing unless ever
 | :--- | :--- |
 | `patch_alloc_failures.py` | an open with a lease and the NTLMSSP logon fail cleanly when memory runs out |
 | `patch_batch.py` | adds `smb2_batch()`, which keeps many removals, new directories or server-side copies of small files in flight on one connection, each with its own result, for the trees `dart_smb2` copies and removes |
-| `patch_closed_socket_events.py` | the `change_events` callback is no longer called for a socket that is closed |
 | `patch_connect_addresses.py` | a connect tries every address of the server, closes the sockets it leaves, and can be made again on the same context after it failed, which wrote past the end of an array |
+| `patch_dirent_blocks.py` | keeps the entries of a listing and their names in blocks of 32 KiB, where each took two allocations, and converts a name in one pass |
 | `patch_file_compound.py` | adds `smb2_read_file()` and `smb2_write_file()`, which read or write a small file in one round trip: CREATE, READ or WRITE, and CLOSE in one compound; with `SMB2_WRITE_FILE_WHOLE` a new file is there whole or not at all, and `smb2_write_file2()` gives it its time in the same round trip |
 | `patch_file_identity.py` | adds `smb2_fh_identity()`, which tells the file an open handle is on: the id it has on the server's disk, which every open now asks for in its own request, and the times and size of the reply. After a reconnect `dart_smb2` knows by it whether the path still leads to the same file |
 | `patch_guest_after_password.py` | refuses a logon with a password that the server makes guest or null, as Windows does |
