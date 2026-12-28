@@ -77,6 +77,20 @@ p.replace(
     "        struct smb2_context *compound_smb2;\n",
 )
 
+# How the entries are released: as free_smb2dir() does it, or through the
+# function patch_dirent_blocks.py makes of that when it ran before.
+RELEASE = (
+    "        while (dir->entries) {\n"
+    "                struct smb2_dirent_internal *e = dir->entries->next;\n"
+    "\n"
+    "                free(discard_const(dir->entries->dirent.name));\n"
+    "                free(dir->entries);\n"
+    "                dir->entries = e;\n"
+    "        }\n"
+)
+if "free_dirents(struct smb2dir *dir)" in p.text("lib/libsmb2.c"):
+    RELEASE = "        free_dirents(dir);\n"
+
 # ── lib/libsmb2.c — the compound's callbacks, before opendir_cancelled() ─────
 p.replace(
     "lib/libsmb2.c",
@@ -163,13 +177,7 @@ p.replace(
     "        struct smb2_create_request req;\n"
     "        struct smb2_pdu *pdu;\n"
     "\n"
-    "        while (dir->entries) {\n"
-    "                struct smb2_dirent_internal *e = dir->entries->next;\n"
-    "\n"
-    "                free(discard_const(dir->entries->dirent.name));\n"
-    "                free(dir->entries);\n"
-    "                dir->entries = e;\n"
-    "        }\n"
+    + RELEASE +
     "        dir->current_entry = NULL;\n"
     "        dir->index = 0;\n"
     "        dir->compound_pending = 0;\n"
