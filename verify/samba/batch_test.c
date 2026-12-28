@@ -220,6 +220,11 @@ static void batches(struct smb2_context *smb2, int window)
         }
         batch(smb2, "copy over", SMB2_BATCH_COPY, SMB2_BATCH_REPLACE, src, part, dst, 20, window);
         for (i = 0; i < 20; i++) want("copy over", i, 0);
+        batch(smb2, "copy, told its bytes", SMB2_BATCH_COPY, SMB2_BATCH_REPLACE | SMB2_BATCH_COPIED,
+              src, part, dst, N, window);
+        for (i = 0; i < N; i++)
+                want("copy, told its bytes", i,
+                     i == N - 1 ? -E2BIG : i == N - 2 ? -ENOENT : (int)size_of(i));
         fill(a, size_of(7), 7);
         if (read_all(smb2, old, b, BIG) != size_of(7) || memcmp(a, b, size_of(7)))
                 FAIL("copy over [7] differs");

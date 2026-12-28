@@ -26,7 +26,8 @@ rename is refused. Both are sent again on their own there, a round trip each;
 the other servers get the three above.
 
 Each path has its own result, 0 or a -errno, and one that fails stops none
-of the others; only a connection that fails, a timeout or an interruption
+of the others (with SMB2_BATCH_COPIED a copy that went well has its bytes in
+place of the 0: the source may have grown since the caller looked at it); only a connection that fails, a timeout or an interruption
 does, and what was not started then is -ECANCELED. The caller does the
 paths that failed again one by one, with the exact error of each.
 
@@ -74,10 +75,14 @@ p.replace(
     "/* Flag for SMB2_BATCH_COPY: replace a file that is at dests[i]. Without\n"
     " * it that copy fails with -EEXIST. */\n"
     "#define SMB2_BATCH_REPLACE 0x00000001\n"
+    "/* Flag for SMB2_BATCH_COPY: the status of a file that was copied is its\n"
+    " * bytes, not 0, which its size of a moment before need not be. */\n"
+    "#define SMB2_BATCH_COPIED  0x00000002\n"
     "\n"
     "struct smb2_batch_cb_data {\n"
     "        int n;\n"
-    "        /* For each path 0 or a -errno: -ECANCELED for one that was not\n"
+    "        /* For each path 0 (with SMB2_BATCH_COPIED the bytes copied) or a\n"
+    "         * -errno: -ECANCELED for one that was not\n"
     "         * started, as the connection failed, a request timed out or the\n"
     "         * call was interrupted; -E2BIG for a copy of more than 16 MiB. */\n"
     "        const int *status;\n"
@@ -688,6 +693,10 @@ batch_copy_step(struct smb2_context *smb2, struct batch_item *it)
         }
         rc = it->status != SMB2_STATUS_SUCCESS ?
                 -nterror_to_errno(it->status) : it->err;
+        if (rc == 0 && (b->flags & SMB2_BATCH_COPIED)) {
+                /* 16 MiB at most */
+                rc = (int)it->size;
+        }
         free(it);
         batch_ended(smb2, b, i, rc);
 }
@@ -782,7 +791,7 @@ smb2_batch_async(struct smb2_context *smb2, int op, uint32_t flags,
         }
         if (paths == NULL || n < 1 || window < 1 || cb == NULL ||
             op < SMB2_BATCH_UNLINK || op > SMB2_BATCH_COPY ||
-            (flags & ~SMB2_BATCH_REPLACE) ||
+            (flags & ~(SMB2_BATCH_REPLACE | SMB2_BATCH_COPIED)) ||
             (op == SMB2_BATCH_COPY && (parts == NULL || dests == NULL))) {
                 smb2_set_error(smb2, "Invalid argument");
                 return -EINVAL;
