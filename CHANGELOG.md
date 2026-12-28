@@ -1,3 +1,17 @@
+## [0.7.8] - 28-12-2026
+
+**Added**
+- `smb2_batch()` with `SMB2_BATCH_COPIED` gives the bytes of each file it copied.
+
+**Changed**
+- A directory listing of 100 entries or more uses about a third less CPU in `dart_smb2`.
+
+**Removed**
+- The `change_events` callback can again be called for a socket that is closed, as in upstream.
+
+**Fixed**
+- A connection that asks for encryption fails with `-EACCES` when the server offers none, instead of being lost at the first request.
+
 ## [0.7.7] - 27-12-2026
 
 **Added**
