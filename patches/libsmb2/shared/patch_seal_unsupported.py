@@ -17,6 +17,9 @@ key to seal with. Samba 4.23, ksmbd (Linux 7.0) and Windows Server 2022 and
 2025, with encryption off, on, required and with other ciphers, take a
 sealed session exactly when one of the two is there.
 
+The contexts of a reply with no security buffer are not parsed, so there no
+cipher is seen even when the server chose one: such a server is let through.
+
 The script is BSD-3-Clause; the code it adds to libsmb2 is distributed
 under libsmb2's LGPL-2.1-or-later.
 """
@@ -38,7 +41,10 @@ p.replace(
     "         * leave nothing to seal with (see patch_seal_unsupported.py). */\n"
     "        if (smb2->seal_requested == SMB2_SEAL_MUST &&\n"
     "            rep->cypher == 0 &&\n"
-    "            !(rep->capabilities & SMB2_GLOBAL_CAP_ENCRYPTION)) {\n"
+    "            !(rep->capabilities & SMB2_GLOBAL_CAP_ENCRYPTION) &&\n"
+    "            (rep->dialect_revision < SMB2_VERSION_0311 ||\n"
+    "             rep->negotiate_context_count == 0 ||\n"
+    "             rep->security_buffer_length > 0)) {\n"
     "                smb2_set_error(smb2, \"Encryption required but the server \"\n"
     "                               \"offers no encryption on dialect 0x%04x\",\n"
     "                               smb2->dialect);\n"

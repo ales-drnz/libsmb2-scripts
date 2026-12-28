@@ -1148,6 +1148,8 @@ for nm, op, ver, kw in (
         ('off_311', 'S', 0x0311, dict(contexts=[PRE])),
         ('no_common_cipher', 'S', 0x0311, dict(contexts=[PRE, (2, struct.pack('<HH', 1, 0))])),
         ('offered_302', 'V', 0x0302, dict(caps=0x47)),
+        # no security buffer: libsmb2 does not look at the contexts then
+        ('no_buffer', 'V', 0x0311, dict(sec=b'', contexts=[PRE, (2, struct.pack('<HH', 1, 1))])),
         # the capability has no meaning there, and servers leave it out
         ('offered_311', 'V', 0x0311, dict())):
     C('seal_' + nm, op, NEGOTIATE, ng(**kw), ver=ver, group='seal',
@@ -1644,6 +1646,8 @@ C('bt_key_count_past', 'B', IOCTL, io(b'k' * 28, out_count=5000), when=KEY, grou
   desc='batch of copies: a resume key said longer than the reply')
 C('bt_chunks_fail', 'B', IOCTL, lambda r, q, c: r.error(ST_ACCESS_DENIED), when=CHUNKS, group=B,
   nth=None, desc='batch of copies: a copy fails with an error body')
+C('bt_chunks_eof', 'B', IOCTL, lambda r, q, c: r.error(ST_EOF), when=CHUNKS, group=B,
+  nth=None, desc='batch of copies: a copy fails with END_OF_FILE, as the source shrank')
 C('bt_chunks_limits', 'B', IOCTL, when=CHUNKS, group=B, nth=None,
   rep=lambda r, q, c: (io(struct.pack('<III', 1, 65536, 65536))(r, q, c),
                        setattr(r, 'status', ST_INVALID_PARAMETER)),

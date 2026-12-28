@@ -785,6 +785,7 @@ seal_off_302	clean-error
 seal_off_311	clean-error
 seal_no_common_cipher	clean-error
 seal_offered_302	clean-error
+seal_no_buffer	clean-error
 seal_offered_311	clean-error
 ntlm_challenge_cut_4	clean-error
 ntlm_challenge_cut_8	clean-error
@@ -1017,6 +1018,7 @@ bt_key_short	clean-error
 bt_key_empty	clean-error
 bt_key_count_past	clean-error
 bt_chunks_fail	clean-error
+bt_chunks_eof	clean-error
 bt_chunks_limits	clean-error
 bt_chunks_less	clean-error
 bt_chunks_short	clean-error
