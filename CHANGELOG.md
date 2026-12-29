@@ -1,4 +1,4 @@
-## [0.7.9] - 29-12-2026
+## [0.7.9] - 30-12-2026
 
 **Changed**
 - The libraries are built from upstream master 0c773fc, which now has six of the patches and most of a seventh.
