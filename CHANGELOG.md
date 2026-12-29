@@ -7,6 +7,8 @@
 
 **Fixed**
 - An interrupted listing closes its directory at once, without waiting for the server to answer the query.
+- A listing whose query is refused, malformed or timed out closes its directory on the server.
+- A request cancelled when only a part of it was sent ends the connection, instead of leaving it out of step with the server.
 
 ## [0.7.8] - 28-12-2026
 
