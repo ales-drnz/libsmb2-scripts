@@ -251,16 +251,16 @@ static int fixture(int create)
 }
 
 /* X and Y: build_asan.sh links with -Wl,--wrap=calloc, and the n-th
- * calloc of a struct sync_orphan (40 bytes on a 64-bit host:
+ * calloc of a struct sync_orphan (24 bytes on a 64-bit host:
  * patch_wait_abort.py) after the interrupt is armed fails. Without the
  * wrap they are skipped. */
-#define ORPHAN_SIZE 40
+#define ORPHAN_SIZE 24
 extern void *__real_calloc(size_t n, size_t s) __attribute__((weak));
 static volatile int orphan_armed, orphan_seen, orphan_fail;
 
 void *__wrap_calloc(size_t n, size_t s)
 {
-        if (__atomic_load_n(&orphan_armed, __ATOMIC_SEQ_CST) && n * s == ORPHAN_SIZE &&
+        if (__atomic_load_n(&orphan_armed, __ATOMIC_SEQ_CST) && n == 1 && s == ORPHAN_SIZE &&
             __atomic_add_fetch(&orphan_seen, 1, __ATOMIC_SEQ_CST) == orphan_fail) {
                 printf("  calloc of orphan %d fails\n", orphan_fail);
                 return NULL;
@@ -310,6 +310,10 @@ static void interrupt_end(struct smb2_context *smb2, pthread_t th)
         orphan_armed = 0;
         smb2_set_interrupt_fd(smb2, -1, 0);
         close(interrupt_pipe[0]); close(interrupt_pipe[1]);
+        if (orphan_seen < orphan_fail) {
+                printf("  orphan %d was never allocated: is ORPHAN_SIZE right?\n", orphan_fail);
+                exit(3);
+        }
 }
 
 /* Q and K: the interrupted call's reply comes after it returned; an echo
