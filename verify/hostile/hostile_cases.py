@@ -1801,6 +1801,25 @@ C('close_disk_full', 'owc', group='full', desc='the CLOSE of a handle that wrote
   handlers={CREATE: full_create, WRITE: full_write, IOCTL: full_ioctl, CLOSE: full_close})
 
 
+def small_reads(c, q):
+    r = c.do_negotiate(q)
+    struct.pack_into('<I', r.body, 32, 65536)
+    return r
+
+
+def refused_close(c, q):
+    if q.flags & FLAG_RELATED:
+        return None
+    c.fire()
+    r = Rep(q)
+    r.error(ST_ACCESS_DENIED)
+    return r
+
+
+C('close_refused', 'or', group='full', desc='the CLOSE of a file read whole, in a request of its own, is refused',
+  handlers={NEGOTIATE: small_reads, CLOSE: refused_close})
+
+
 # ── a connection that ends behind its replies ────────────────────────────────
 C('ends_after_replies', 'oT', group='ends', desc='POLLIN with POLLHUP: both replies are given')
 C('reset_after_replies', 'oG', group='ends', desc='POLLIN with POLLERR: both replies are given')
