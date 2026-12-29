@@ -42,7 +42,7 @@ build() { # <name> <flags...>
   # --wrap=calloc: the allocation failures of harness ops X and Y.
   "$CC" "${INC[@]}" "$@" "$HERE/harness.c" "$dir/libsmb2.a" -lcrypto -pthread \
     -Wl,--wrap=calloc -o "$dir/harness"
-  "$CC" "${INC[@]}" "$@" "$HERE/replies_test.c" "$dir/libsmb2.a" -lcrypto \
+  "$CC" "${INC[@]}" "$@" "$HERE/replies_test.c" "$dir/libsmb2.a" -lcrypto -pthread \
     -o "$dir/replies_test"
   echo "built $dir/harness, $dir/replies_test"
 }
