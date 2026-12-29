@@ -18,7 +18,7 @@ smb2_set_interrupt_fd
 # Connection
 smb2_connect_share
 smb2_disconnect_share
-# the session a reconnect closes: patches/libsmb2/shared/patch_previous_session.py
+# the session a reconnect closes
 smb2_get_session_id
 smb2_set_previous_session_id
 smb2_echo
@@ -60,7 +60,7 @@ smb2_rmdir
 # Patched in by patches/libsmb2/shared/patch_utimes.py
 smb2_utimes
 
-# Patched in by patches/libsmb2/shared/patch_rename_replace.py
+# A rename that may replace the target
 smb2_rename2
 
 # Patched in by patches/libsmb2/shared/patch_file_compound.py: a small file

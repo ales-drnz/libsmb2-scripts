@@ -98,27 +98,25 @@ p.replace(
     "                }\n"
     "                if (smb2_read_from_socket(smb2, 0) != 0) {\n",
 )
-# The server has closed: all that is left is read now, or lost.
+# The server has closed or reset: all that is left is read now, or lost. A
+# callback may close the connection, and connect again: the error is not that
+# of the new one.
+p.replace(
+    "lib/socket.c",
+    "                /* Replies that arrived before the error, as for POLLHUP */\n"
+    "                if (revents & POLLIN && SMB2_VALID_SOCKET(smb2->fd)) {\n"
+    "                        if (smb2_read_from_socket(smb2) != 0) {\n",
+    "                /* Replies that arrived before the error, as for POLLHUP */\n"
+    "                if (revents & POLLIN && SMB2_VALID_SOCKET(smb2->fd)) {\n"
+    "                        if (smb2_read_from_socket(smb2, 0) != 0 ||\n"
+    "                            !SMB2_VALID_SOCKET(smb2->fd)) {\n",
+)
 p.replace(
     "lib/socket.c",
     "                if (revents & POLLIN && SMB2_VALID_SOCKET(smb2->fd)) {\n"
     "                        if (smb2_read_from_socket(smb2) != 0) {\n",
     "                if (revents & POLLIN && SMB2_VALID_SOCKET(smb2->fd)) {\n"
     "                        if (smb2_read_from_socket(smb2, 0) != 0) {\n",
-)
-p.replace(
-    "lib/socket.c",
-    "        if (revents & POLLERR) {\n",
-    "        /* Replies that came before the error are still there to read. */\n"
-    "        if (revents & POLLERR && revents & POLLIN &&\n"
-    "            SMB2_VALID_SOCKET(smb2->fd)) {\n"
-    "                if (smb2_read_from_socket(smb2, 0) != 0 ||\n"
-    "                    !SMB2_VALID_SOCKET(smb2->fd)) {\n"
-    "                        ret = -1;\n"
-    "                        goto out;\n"
-    "                }\n"
-    "        }\n"
-    "        if (revents & POLLERR) {\n",
 )
 p.replace(
     "lib/socket.c",

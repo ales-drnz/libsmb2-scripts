@@ -1142,7 +1142,7 @@ for nm, kw in NC:
     C('negctx_' + nm, 'dsorwc', NEGOTIATE, nctx(**kw), ver=0x0311, group=X,
       desc='3.1.1 negotiate contexts: ' + nm.replace('_', ' '))
 
-# ── encryption asked for (harness ops S and V; patch_seal_unsupported.py) ────
+# ── encryption asked for (harness ops S and V) ────
 for nm, op, ver, kw in (
         ('off_300', 'S', 0x0300, dict()), ('off_302', 'S', 0x0302, dict()),
         ('off_311', 'S', 0x0311, dict(contexts=[PRE])),

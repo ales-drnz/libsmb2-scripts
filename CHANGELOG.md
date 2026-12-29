@@ -1,3 +1,13 @@
+## [0.7.9] - 29-12-2026
+
+**Changed**
+- The libraries are built from upstream master 0c773fc, which now has six of the patches and most of a seventh.
+- `smb2_rename2()` fails with `-EINVAL` on a flag it does not know.
+- The session given to `smb2_set_previous_session_id()` is replaced by the next connection alone, not by every one after it.
+
+**Fixed**
+- An interrupted listing closes its directory at once, without waiting for the server to answer the query.
+
 ## [0.7.8] - 28-12-2026
 
 **Added**

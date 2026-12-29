@@ -106,7 +106,7 @@ static int sealed(int refused)
 
         smb2_set_seal(smb2, 1);
         rc = smb2_connect_share(smb2, host, share, NULL);
-        none = strstr(smb2_get_error(smb2), "offers no encryption") != NULL;
+        none = strstr(smb2_get_error(smb2), "offers none on dialect") != NULL;
         printf("  sealed rc=%d %s\n", rc, rc < 0 ? smb2_get_error(smb2) : "");
         fflush(stdout);
         if (none != refused || (refused && rc != -EACCES)) abort();

@@ -125,8 +125,8 @@ func (m *model) showReport(key string, lines ...string) {
 // buildLines are the lines of a Linux build up to its objects.
 var buildLines = []string{
 	"=== libsmb2: preparing sources ===",
-	"  Applying patch_alloc_failures.py...",
 	"  Applying patch_batch.py...",
+	"  Applying patch_late_create.py...",
 	"  Applying patch_wait_abort.py...",
 	"=== libsmb2: building for Linux ===",
 	"    Sources: 67 files",

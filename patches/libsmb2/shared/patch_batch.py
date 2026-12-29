@@ -693,10 +693,7 @@ batch_copy_step(struct smb2_context *smb2, struct batch_item *it)
         }
         rc = it->status != SMB2_STATUS_SUCCESS ?
                 -nterror_to_errno(it->status) : it->err;
-        if (rc == 0 && batch_copy_failed(it)) {
-                /* END_OF_FILE has no errno: the source shrank */
-                rc = -EIO;
-        } else if (rc == 0 && (b->flags & SMB2_BATCH_COPIED)) {
+        if (rc == 0 && (b->flags & SMB2_BATCH_COPIED)) {
                 /* 16 MiB at most */
                 rc = (int)it->size;
         }

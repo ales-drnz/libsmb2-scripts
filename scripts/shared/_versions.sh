@@ -9,14 +9,18 @@
 # it directly.
 
 # ── libsmb2 ──────────────────────────────────────────────────────────────────
-# Pinned to upstream master at 2026-12-26 (libsmb2-7.0.0-137-g0419ccc).
-# Since the previous release's pin (994bc15) upstream took the patches that
-# free the output of a reply that is an error to the call (84d7294, with
-# 730e8a0 and c3cf89d for the share list, the server-side copy and symlink)
-# and that do not raise SIGPIPE (f48ceca), free the sealed copy of a request
-# once it is sent (228fa0b) and offer AES-128-GCM first (0419ccc); nothing
-# else changed. An anonymous session is opened only without a user name
-# (e6a87a6): a name with no password is a logon with an empty password.
+# Pinned to upstream master at 2026-12-29 (libsmb2-7.0.0-150-g0c773fc).
+# Since the previous release's pin (0419ccc) upstream took eight fixes that
+# were patches here or came with them (fd9d983 to 70bc3f7: what a failed
+# connect leaves, the replies before a POLLERR, a full socket on Windows,
+# failed allocations, a session whose signature fails, encryption the server
+# does not offer; STATUS_END_OF_FILE is an error now, 98443b0), what a request
+# that is given up leaves behind (ce8c373 to cbca043: a half-sent one ends the
+# connection, a late open is closed), smb2_rename2() (911a9af) and
+# smb2_set_previous_session_id() (0c773fc), which is 0 again once a session is
+# granted; nothing else changed. An anonymous session is opened only without a
+# user name (e6a87a6): a name with no password is a logon with an empty
+# password.
 #
 # OpenSSL is on (HAVE_OPENSSL in config.h): libsmb2 signs and seals through
 # libcrypto, and offers AES-128-GCM and AES-256-GCM ahead of AES-128-CCM on
@@ -32,16 +36,16 @@
 # On bump: update LIBSMB2_COMMIT + LIBSMB2_TARBALL_SHA256 (sha256sum of the
 # GitHub codeload tarball), re-run every patch (they fail loudly if an anchor
 # drifted), and rebuild all platforms.
-export LIBSMB2_COMMIT="${LIBSMB2_COMMIT:-0419cccec95ecaaf54e43e1840d3b00c562151dc}"
-export LIBSMB2_TARBALL_SHA256="${LIBSMB2_TARBALL_SHA256:-abaf326e30063773aefb1c2db0a9468ee9356fe10847603870db5fe689dd7bdd}"
+export LIBSMB2_COMMIT="${LIBSMB2_COMMIT:-0c773fceb7371c59c3cbbf84183ce0aa15f02e37}"
+export LIBSMB2_TARBALL_SHA256="${LIBSMB2_TARBALL_SHA256:-5f9ac51dc63caa8abf3570e9a7138f1f8f75a726f43fb9aaaac1136333143daa}"
 
 # Human-readable marker of what the commit is (informational only —
 # the commit hash above is what the build actually uses).
-export LIBSMB2_VERSION="${LIBSMB2_VERSION:-7.0.0+git20261226.0419ccc}"
+export LIBSMB2_VERSION="${LIBSMB2_VERSION:-7.0.0+git20261229.0c773fc}"
 
 # Numeric form for Apple bundle versions (CFBundleShortVersionString):
-# `git describe` of the pin is libsmb2-7.0.0-137-g0419ccc.
-export LIBSMB2_BUNDLE_VERSION="${LIBSMB2_BUNDLE_VERSION:-7.0.137}"
+# `git describe` of the pin is libsmb2-7.0.0-150-g0c773fc.
+export LIBSMB2_BUNDLE_VERSION="${LIBSMB2_BUNDLE_VERSION:-7.0.150}"
 
 # ── OpenSSL ──────────────────────────────────────────────────────────────────
 # libcrypto for libsmb2's signing and sealing (AES-128/256-GCM, AES-128-CCM,
@@ -63,6 +67,6 @@ export NDK_VERSION="${NDK_VERSION:-28.2.13676358}"
 # Tag suffix of the GitHub release the binaries are published under
 # (libsmb2-<release> on github.com/ales-drnz/dart_smb2). Recorded in
 # manifest.json, and baked into every library by patch_scripts_release.py:
-# smb2_scripts_release() returns it ("r28"), and dart_smb2 refuses a libsmb2
+# smb2_scripts_release() returns it ("r29"), and dart_smb2 refuses a libsmb2
 # that names another release.
-export LIBSMB2_RELEASE="${LIBSMB2_RELEASE:-r28}"
+export LIBSMB2_RELEASE="${LIBSMB2_RELEASE:-r29}"
