@@ -1050,6 +1050,7 @@ replaced_between_opens	accepted
 replaced_after_short_read	clean-error
 close_disk_full	clean-error
 close_refused	clean-error
+close_cut_after_refused_read	clean-error
 ends_after_replies	accepted
 reset_after_replies	accepted
 interim_straddles	timeout
