@@ -31,7 +31,11 @@ keeps its framing and the credits come back, or, with smb2_set_timeout(),
 until its deadline, when it times out and is freed as any request (but
 for a CREATE: see patch_late_create.py); each request of the call
 sent whole gets a CANCEL, unless its reply has started to come, and one
-written only in part gets none; the PDU an open or an opendir holds stays
+written only in part gets none; nor does a CLOSE, or any request of a
+compound with one: Windows can then answer the CLOSE with
+STATUS_CANCELLED, also when the CANCEL was for the request before it, and
+keep the file open until the connection ends. Such a compound is carried
+out whole, which nobody waits for; the PDU an open or an opendir holds stays
 the call's until it returns, then goes with its reply as the others
 do, or at once with the connection gone; a handle the call opened and
 would have closed (a CREATE with no CLOSE behind it, the directory of a
@@ -124,7 +128,9 @@ p.replace(
     " * The requests of an interrupted call are left to complete without it,\n"
     " * as the server answers every request, cancelled or not (MS-SMB2\n"
     " * 3.2.4.24): one sent whole gets a CANCEL, unless its reply has started\n"
-    " * to come, and one written only in part gets none. Each one stays\n"
+    " * to come, and one written only in part gets none. Nor does a compound\n"
+    " * that closes what it opened, as that of smb2_stat() or\n"
+    " * smb2_read_file(): the server carries it out whole. Each one stays\n"
     " * queued until its reply is read or, with smb2_set_timeout(), until its\n"
     " * deadline passes, when it times out as any request does and is freed,\n"
     " * but for one that opens a file, which stays to close it. None is\n"
@@ -193,7 +199,28 @@ p.replace(
     "         * (caller_frees_pdu) stays the call's until it returns (see\n"
     "         * patch_wait_abort.py) */\n"
     "        int orphaned;\n"
+    "        /* dart_smb2: a CLOSE, or sent in one compound with one: never\n"
+    "         * cancelled (see patch_wait_abort.py) */\n"
+    "        int closes;\n"
     "};\n",
+)
+p.replace(
+    "lib/pdu.c",
+    "        /* Update all the PDU headers in this chain */\n",
+    "        /* dart_smb2: known here, as a compound is taken apart when it is\n"
+    "         * sent (see patch_wait_abort.py) */\n"
+    "        for (p = pdu; p; p = p->next_compound) {\n"
+    "                if (p->header.command == SMB2_CLOSE) {\n"
+    "                        break;\n"
+    "                }\n"
+    "        }\n"
+    "        if (p) {\n"
+    "                for (p = pdu; p; p = p->next_compound) {\n"
+    "                        p->closes = 1;\n"
+    "                }\n"
+    "        }\n"
+    "\n"
+    "        /* Update all the PDU headers in this chain */\n",
 )
 
 # ── the orphans and the interruptible wait ───────────────────────────────────
@@ -560,10 +587,12 @@ p.replace(
     "        }\n"
     "        free(os);\n"
     "        /* One CANCEL for each request of the call sent and not being\n"
-    "         * answered. */\n"
+    "         * answered, but for what closes a file: Windows can answer a CLOSE\n"
+    "         * with STATUS_CANCELLED, also when the CANCEL was for the request\n"
+    "         * before it in the compound, and keep the file open. */\n"
     "        for (i = 0; first && i < n; i++) {\n"
     "                pdu = pdus[i];\n"
-    "                if (pdu == smb2->pdu ||\n"
+    "                if (pdu == smb2->pdu || pdu->closes ||\n"
     "                    pdu->header.command == SMB2_CANCEL ||\n"
     "                    smb2_find_pdu(smb2, pdu->header.message_id) != pdu) {\n"
     "                        continue;\n"

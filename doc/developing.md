@@ -36,7 +36,7 @@ They all edit through `patches/_patchlib.py`. A patch writes nothing unless ever
 | `patch_time_64bit.py` | keeps the times of a file in 64 bits of seconds where `time_t` has 32, as on 32-bit ARM, so they can be after 19 January 2038 |
 | `patch_timeout_progress.py` | keeps a request past its timeout while bytes arrive, or leave a socket that was full, until none did for that time or the reply to a request made after the deadline came first; interim replies, oplock breaks and replies to nothing we asked do not count, whole, in part or padded, and a server that answers nothing is found as soon as before; adds `smb2_set_strict_timeout()`, for the requests nobody waits for, which expire at their timeout all the same |
 | `patch_utimes.py` | adds `smb2_utimes()`, behind `dart_smb2`'s `setFileTimes` |
-| `patch_wait_abort.py` | adds `smb2_set_interrupt_fd()`, which ends the sync call in progress from another thread and keeps the connection up, its requests left to complete as orphans |
+| `patch_wait_abort.py` | adds `smb2_set_interrupt_fd()`, which ends the sync call in progress from another thread and keeps the connection up, its requests left to complete as orphans; each gets a CANCEL, but for those of a compound that closes its file, which Windows would leave open |
 
 ### Links to directories
 

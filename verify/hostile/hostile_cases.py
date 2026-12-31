@@ -1710,6 +1710,59 @@ C('interrupt_ioctl_warning_late', 'K', IOCTL, warn_late, group=I,
   desc='readlink interrupted; its IOCTL reply comes later with STATUS_BUFFER_OVERFLOW')
 
 
+# (harness ops I, A, N and F) an interrupted call that closes what it opened,
+# to a server that takes a CANCEL as Windows does: the request it names and
+# those after it in the compound end with STATUS_CANCELLED, a CLOSE among
+# them, and the file stays open. Without a CANCEL the held replies come with
+# the next echo. The harness aborts when the file cannot be removed after it.
+def hold(p, c, parts, i):
+    c.held, c.held_frame = parts, p
+    return [], None
+
+
+def held_echo(c, q):
+    if getattr(c, 'held', None):
+        c.held = None
+        c.sock.sendall(nb(c.held_frame))
+    return None
+
+
+def cancel_as_windows(c, q):
+    parts = getattr(c, 'held', None) or []
+    mids = [struct.unpack_from('<Q', x, 24)[0] for x in parts]
+    if q.mid not in mids[len(parts) > 1:]:
+        return
+    c.held = None
+    for i, x in enumerate(parts):
+        if i >= mids.index(q.mid):
+            c.kept = c.kept or struct.unpack_from('<H', x, 12)[0] == CLOSE
+            x = x[:8] + struct.pack('<I', ST_CANCELLED) + x[12:64] + struct.pack('<HBBIB', 9, 0, 0, 0, 0)
+        c.sock.sendall(alone(x))
+
+
+def create_unless_kept(c, q):
+    c.kept = getattr(c, 'kept', False)
+    if not c.kept:
+        return None
+    r = Rep(q)
+    r.error(0xC0000043)
+    return r
+
+
+for n, ops, cmd in (('read_file', 'I', CREATE), ('stat', 'A', CREATE), ('opendir', 'N', CREATE),
+                    ('close', 'oF', CLOSE)):
+    C('interrupt_%s_closes' % n, ops, cmd, group=I, frame=hold, cancel=cancel_as_windows,
+      handlers={ECHO: held_echo, CREATE: create_unless_kept},
+      desc='%s interrupted: no CANCEL reaches its CLOSE, and the file is closed' % n)
+
+
+# A request that closes nothing still gets its CANCEL: the case is reached
+# only by one.
+C('interrupt_fstat_cancelled', 'oQ', QUERY_INFO, group=I, drop=(QUERY_INFO,),
+  cancel=lambda c, q: c.fire(),
+  desc='fstat never answered, interrupted: its QUERY_INFO gets a CANCEL')
+
+
 # STATUS_MORE_PROCESSING_REQUIRED is an error that libsmb2 parses as a reply
 # all the same: what it allocated for it is to free
 def more_processing(r, q, c):

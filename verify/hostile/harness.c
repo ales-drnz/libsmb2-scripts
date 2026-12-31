@@ -29,6 +29,8 @@
  *   J a batch of 6 copies, interrupted, then an echo once its replies came
  *   Q fstat, interrupted, then an echo once its reply has come
  *   K readlink, interrupted, then an echo once its reply has come
+ *   I read_file, A stat, N opendir, F the close of the open file: interrupted,
+ *     then an echo and an unlink; aborts when the file was left open
  *   Z a read the server never answers, with echoes that it does; aborts
  *     when it has not timed out within 6 timeouts
  *   T two reads whose replies have come when poll() tells that the server
@@ -324,6 +326,22 @@ static void echo_later(struct smb2_context *smb2)
         int rc;
         nanosleep(&ts, NULL);
         rc = smb2_echo(smb2); R("echo_later", rc);
+}
+
+/* I, A, N and F: what the interrupted call opened, or was closing, is closed
+ * once its replies have been read, so the file can be removed. */
+static void closed_later(struct smb2_context *smb2)
+{
+        char here[512];
+        int rc;
+
+        echo_later(smb2);
+        snprintf(here, sizeof here, "%s/here.bin", dir);
+        rc = smb2_unlink(smb2, here); R("unlink", rc);
+        if (rc < 0) {
+                printf("  the interrupted call left its file open\n");
+                abort();
+        }
 }
 
 static void opendir_never_cb(struct smb2_context *smb2, int status,
@@ -644,6 +662,30 @@ int main(int argc, char **argv)
                         rc = smb2_readlink(smb2, path2, buf, sizeof buf); R("readlink_k", rc);
                         interrupt_end(smb2, th);
                         echo_later(smb2);
+                        break; }
+                case 'I':
+                case 'A':
+                case 'N':
+                case 'F': {
+                        pthread_t th;
+                        uint8_t buf[4096];
+                        struct smb2_stat_64 st;
+                        struct smb2dir *d;
+                        if ((*p == 'F' && !fh) || interrupt_start(smb2, 0, &th) < 0) break;
+                        if (*p == 'I') {
+                                rc = smb2_read_file(smb2, path, 0, buf, sizeof buf, NULL);
+                                R("read_i", rc);
+                        } else if (*p == 'A') {
+                                rc = smb2_stat(smb2, path, &st); R("stat_i", rc);
+                        } else if (*p == 'N') {
+                                d = smb2_opendir(smb2, dir);
+                                rc = d ? 0 : -1; R("opendir_i", rc);
+                                if (d) smb2_closedir(smb2, d);
+                        } else {
+                                rc = smb2_close(smb2, fh); fh = NULL; R("close_i", rc);
+                        }
+                        interrupt_end(smb2, th);
+                        closed_later(smb2);
                         break; }
                 case 'u':
                         snprintf(path2, sizeof path2, "%s/gone.bin", dir);

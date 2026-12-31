@@ -552,6 +552,8 @@ class Conn:
         hit = None
         for q in reqs:
             if q.cmd == CANCEL:
+                if case.get('cancel'):
+                    case['cancel'](self, q)
                 continue
             self.count[q.cmd] = self.count.get(q.cmd, 0) + 1
             r = self.handle(q)
