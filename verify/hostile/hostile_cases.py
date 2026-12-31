@@ -1820,6 +1820,30 @@ C('close_refused', 'or', group='full', desc='the CLOSE of a file read whole, in 
   handlers={NEGOTIATE: small_reads, CLOSE: refused_close})
 
 
+
+def first_read_short(c, q):
+    c.reads = getattr(c, 'reads', 0) + 1
+    r = Rep(q)
+    if c.reads == 1:
+        data = b'\xee' * 7
+        r.body = bytearray(struct.pack('<HBBIII', 17, 0x50, 0, len(data), 0, 0) + data)
+    else:
+        r.error(0xC0000054)
+    return r
+
+
+def cut_close(c, q):
+    if q.flags & FLAG_RELATED:
+        return None
+    c.fire()
+    c.sock.shutdown(socket.SHUT_RDWR)
+    return Rep(q)
+
+
+C('close_cut_after_refused_read', 'or', group='full', desc='a short first READ, the next refused, and the connection ends at the CLOSE',
+  handlers={READ: first_read_short, CLOSE: cut_close})
+
+
 # ── a connection that ends behind its replies ────────────────────────────────
 C('ends_after_replies', 'oT', group='ends', desc='POLLIN with POLLHUP: both replies are given')
 C('reset_after_replies', 'oG', group='ends', desc='POLLIN with POLLERR: both replies are given')
