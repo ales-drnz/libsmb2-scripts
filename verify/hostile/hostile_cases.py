@@ -1897,6 +1897,22 @@ C('close_cut_after_refused_read', 'or', group='full', desc='a short first READ, 
   handlers={READ: first_read_short, CLOSE: cut_close})
 
 
+
+def second_read_short(c, q):
+    c.reads = getattr(c, 'reads', 0) + 1
+    r = c.do_read(q)
+    if c.reads == 2 and r.status == ST_OK:
+        c.fire()
+        r = Rep(q, ST_OK, struct.pack('<HBBIII', 17, 0x50, 0, 7, 0, 0) + bytes(r.body[16:23]))
+    return r
+
+
+C('second_read_short', 'or', NEGOTIATE, ng(max_io=196608), group='full', desc='the second READ of a whole file comes short',
+  handlers={READ: second_read_short})
+C('close_cut_after_whole_read', 'or', group='full', desc='the connection ends at the CLOSE of a file read whole',
+  handlers={NEGOTIATE: small_reads, CLOSE: cut_close})
+
+
 # ── a connection that ends behind its replies ────────────────────────────────
 C('ends_after_replies', 'oT', group='ends', desc='POLLIN with POLLHUP: both replies are given')
 C('reset_after_replies', 'oG', group='ends', desc='POLLIN with POLLERR: both replies are given')

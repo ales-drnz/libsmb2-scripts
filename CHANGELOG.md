@@ -6,6 +6,7 @@
 - The session given to `smb2_set_previous_session_id()` is replaced by the next connection alone, not by every one after it.
 
 **Fixed**
+- A request other than a read or a write that the server ends with `END_OF_FILE` fails with `-EIO`, instead of being reported as made.
 - An interrupted `smb2_read_file()`, `smb2_stat()` or `smb2_opendir()` no longer leaves its file or directory open on Windows until the connection ends.
 - An interrupted listing closes its directory at once, without waiting for the server to answer the query.
 - A listing whose query is refused, malformed or timed out closes its directory on the server.
